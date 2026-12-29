@@ -1,0 +1,266 @@
+/* Shared interface refinements for the public and workspace screens. */
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --type-body: 1rem;
+  --type-caption: 0.875rem;
+  --leading-body: 1.6;
+  --state-error: #fda4af;
+  --ui-radius: 18px;
+  --ui-gap: clamp(16px, 2vw, 28px);
+  --ui-panel: color-mix(in srgb, var(--surface) 94%, var(--navy));
+  --ui-shadow: 0 12px 32px rgb(0 0 0 / 0.12);
+  --ui-focus: #38bdf8;
+}
+
+:root[data-theme="light"] {
+  --state-error: #be123c;
+  --ui-panel: #ffffff;
+  --ui-shadow: 0 10px 28px rgb(30 55 90 / 0.08);
+  --ui-focus: #0369a1;
+}
+
+.ui-state {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  padding: clamp(24px, 5vw, 56px);
+  text-align: center;
+  color: var(--text);
+}
+
+.ui-state-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 1px solid var(--line);
+  border-radius: var(--ui-radius);
+  background: var(--ui-panel);
+  color: var(--sky);
+}
+
+.ui-state h2 {
+  margin: 0;
+  font-size: 1.25rem;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+}
+
+.ui-state p {
+  max-width: 48ch;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--type-body);
+  line-height: var(--leading-body);
+}
+
+.ui-state--error .ui-state-icon {
+  color: var(--state-error);
+}
+
+.ui-state-action {
+  margin-top: var(--space-2);
+}
+
+:where(a, button, input, select, textarea, summary):focus-visible {
+  outline: 3px solid var(--ui-focus);
+  outline-offset: 3px;
+}
+
+:where(button, input, select, textarea) {
+  font-family: inherit;
+}
+
+.page-main {
+  padding-top: clamp(28px, 5vw, 72px);
+  padding-bottom: clamp(56px, 8vw, 110px);
+}
+
+.page-hero {
+  padding: clamp(20px, 4vw, 55px) 0 clamp(28px, 5vw, 64px);
+}
+
+.page-hero h1 {
+  font-size: clamp(2.25rem, 5.5vw, 4.5rem);
+  line-height: 1.08;
+  letter-spacing: -0.045em;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.page-hero > p:not(.eyebrow) {
+  color: var(--muted);
+  font-size: clamp(1rem, 1.5vw, 1.125rem);
+  line-height: 1.7;
+}
+
+.patient-nav {
+  gap: 6px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--ui-radius);
+  background: var(--ui-panel);
+}
+
+.patient-nav a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 42px;
+  padding: 8px 13px;
+  border-color: transparent;
+  border-radius: 12px;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.patient-nav a[aria-current="page"] {
+  color: var(--text);
+  border-color: var(--line);
+  background: color-mix(in srgb, var(--sky) 14%, var(--surface));
+}
+
+.button {
+  min-height: 44px;
+  line-height: 1.3;
+  text-align: center;
+}
+
+.button:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+  transform: none;
+}
+
+:is(
+  .form-card,
+  .content-card,
+  .status-card,
+  .directory-card,
+  .admin-stat,
+  .admin-application,
+  .admin-callout,
+  .admin-audit-row,
+  .patient-connection-card,
+  .message-request-card
+) {
+  border-radius: var(--ui-radius);
+  border: 1px solid var(--line);
+  background: var(--ui-panel);
+  box-shadow: var(--ui-shadow);
+  min-width: 0;
+}
+
+.dashboard-grid,
+.page-grid,
+.admin-stat-grid {
+  gap: var(--ui-gap);
+}
+
+.form-grid {
+  gap: 20px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.form-grid label {
+  min-width: 0;
+  line-height: 1.5;
+}
+
+.intake-field {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+:where(
+    .form-grid,
+    .directory-search,
+    .psychologist-profile-editor,
+    .message-request-composer
+  )
+  :where(input:not([type="checkbox"]), select, textarea) {
+  min-width: 0;
+  max-width: 100%;
+  border-radius: 12px;
+  font-size: 1rem;
+}
+
+.notice {
+  border-radius: 14px;
+  line-height: 1.6;
+}
+
+.message-error,
+.form-status[role="alert"] {
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.conversation-row {
+  min-height: 66px;
+}
+
+.conversation-row.selected {
+  box-shadow: inset 3px 0 var(--sky);
+}
+
+.message-empty {
+  padding: clamp(24px, 4vw, 48px) 20px;
+}
+
+.chat-bubble {
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+
+.admin-stat strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.faq-question {
+  min-height: 48px;
+}
+
+@media (max-width: 760px) {
+  .page-main {
+    padding-inline: 18px;
+  }
+
+  .patient-nav {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    scroll-padding-inline: 8px;
+  }
+
+  .patient-nav a {
+    flex: 0 0 auto;
+  }
+
+  .form-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  :where(.form-card, .wizard-card, .wizard-progress) {
+    padding: 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

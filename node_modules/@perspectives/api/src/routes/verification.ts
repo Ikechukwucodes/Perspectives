@@ -10,6 +10,7 @@ import {
 import type { AuthStore } from "../auth/store.js";
 import {
   Credential,
+  AuditLog,
   VerificationDocument,
   VerificationHistory,
 } from "../database/models/index.js";
@@ -79,7 +80,8 @@ function safeFilename(filename: string): string {
 }
 
 function publicDocument(record: VerificationDocumentRecord) {
-  const { storageKey: _storageKey, ...safe } = record;
+  const safe = { ...record };
+  delete safe.storageKey;
   return safe;
 }
 
@@ -218,6 +220,15 @@ function field(fields: Fields, name: string): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
 
+function uploadErrorMessage(error: unknown): string | undefined {
+  if (!(error instanceof Error)) return undefined;
+  const code = "code" in error ? (error as { code?: unknown }).code : undefined;
+  if (code === 1009 || /maxFileSize|max file size/i.test(error.message)) {
+    return "The document must be 10 MB or smaller.";
+  }
+  return undefined;
+}
+
 function param(request: AuthenticatedRequest, name: string): string {
   const value = request.params[name];
   return Array.isArray(value) ? value[0] : value;
@@ -247,12 +258,11 @@ export function createPsychologistVerificationRouter(
           return response
             .status(400)
             .json({ message: "This document type is not supported." });
-        const { readFile } = await import("node:fs/promises");
+        const { readFile, rm } = await import("node:fs/promises");
         const buffer = await readFile(parsed.file.filepath);
-        const saved = await storage.save({
-          buffer,
-          extension,
-        });
+        const saved = await storage
+          .save({ buffer, extension })
+          .finally(() => rm(parsed.file!.filepath, { force: true }));
         const document = await repository.create({
           psychologistId: request.auth!.userId,
           originalFilename: safeFilename(
@@ -274,6 +284,8 @@ export function createPsychologistVerificationRouter(
             "Document submitted for private review. It is not publicly accessible.",
         });
       } catch (error) {
+        const message = uploadErrorMessage(error);
+        if (message) return response.status(400).json({ message });
         return next(error);
       }
     },
@@ -302,13 +314,31 @@ export function createAdminVerificationRouter(
   repository: VerificationDocumentRepository = new MongoVerificationDocumentRepository(),
   storage: PrivateDocumentStorage = new LocalPrivateDocumentStorage(),
   now: () => number = () => Date.now(),
+  auditRepository?: {
+    create(entry: {
+      actorId: string;
+      action: string;
+      entityType: string;
+      entityId: string;
+      metadata?: Record<string, unknown>;
+    }): Promise<unknown>;
+  },
 ) {
   const router = Router();
   const adminOnly = [requireAuth(store, now), requireRole("admin")];
+  const audit = auditRepository ?? {
+    create: (entry: {
+      actorId: string;
+      action: string;
+      entityType: string;
+      entityId: string;
+      metadata?: Record<string, unknown>;
+    }) => AuditLog.create(entry),
+  };
   router.get(
     "/verification/documents/:documentId",
     ...adminOnly,
-    async (request, response, next) => {
+    async (request: AuthenticatedRequest, response, next) => {
       try {
         const document = await repository.findById(
           param(request, "documentId"),
@@ -319,6 +349,12 @@ export function createAdminVerificationRouter(
           return response
             .status(404)
             .json({ message: "Document content is unavailable." });
+        await audit.create({
+          actorId: request.auth!.userId,
+          action: "verification_document_viewed",
+          entityType: "verification_document",
+          entityId: document.id,
+        });
         response
           .type(document.mimeType)
           .send(await storage.read(document.storageKey));
@@ -354,6 +390,13 @@ export function createAdminVerificationRouter(
           fromStatus: existing.status,
           toStatus: input.status,
           notes: input.reviewNotes,
+        });
+        await audit.create({
+          actorId: request.auth!.userId,
+          action: "verification_document_status_updated",
+          entityType: "verification_document",
+          entityId: documentId,
+          metadata: { status: input.status },
         });
         return response.json({
           document: publicDocument(document!),

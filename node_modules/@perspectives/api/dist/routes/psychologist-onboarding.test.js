@@ -51,8 +51,11 @@ class TestApplicationRepository {
     }
 }
 class EmptyVerifiedRepository {
-    async listVerified() {
-        return [];
+    async search() {
+        return { profiles: [], total: 0 };
+    }
+    async findPublicById() {
+        return undefined;
     }
 }
 describe("psychologist onboarding", () => {

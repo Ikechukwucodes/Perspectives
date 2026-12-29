@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import { Router } from "express";
 import { z } from "zod";
 import { requireAuth, requireRole, } from "../auth/middleware.js";
+import { createNotification } from "../services/notifications.js";
 import { PsychologistApplication } from "../database/models/index.js";
 const text = z.string().trim().min(1).max(5000);
 const applicationSchema = z.object({
@@ -83,6 +84,7 @@ export function createPsychologistOnboardingRouter(store, repository = new Mongo
     router.post("/application", ...psychologistOnly, async (request, response, next) => {
         try {
             const application = await repository.saveForPsychologist(request.auth.userId, applicationSchema.parse(request.body));
+            void createNotification(request.auth.userId, "psychologist_application_submitted").catch(() => undefined);
             return response
                 .status(201)
                 .json({ application, message: "Your application is under review." });

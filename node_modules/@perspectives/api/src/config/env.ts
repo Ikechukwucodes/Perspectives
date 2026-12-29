@@ -20,6 +20,7 @@ const envSchema = z.object({
     .enum(["development", "test", "production"])
     .default("development"),
   API_PORT: z.coerce.number().int().positive().default(4000),
+  PLATFORM_FEE_BPS: z.coerce.number().int().min(0).max(10000).default(0),
   WEB_ORIGIN: z.string().url().default("http://localhost:5174"),
   MONGODB_URI: z
     .string()

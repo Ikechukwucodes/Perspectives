@@ -25,6 +25,28 @@ class TestIntakeRepository {
         return record;
     }
 }
+class TestPatientProfileRepository {
+    records = new Map();
+    async findByPatientId(patientId) {
+        return this.records.get(patientId);
+    }
+    async saveForPatient(patientId, input) {
+        const record = {
+            preferredName: input.preferredName,
+            country: input.country,
+            language: input.language,
+            timezone: input.timezone,
+            communicationPreferences: input.communicationPreferences,
+            sessionPreferences: input.sessionPreferences,
+            faithPreference: input.faithPreference,
+            onboardingComplete: input.completeOnboarding ??
+                this.records.get(patientId)?.onboardingComplete ??
+                false,
+        };
+        this.records.set(patientId, record);
+        return record;
+    }
+}
 const intake = {
     mainReason: "I want support with a life transition.",
     currentConcerns: "Feeling overwhelmed.",
@@ -39,6 +61,80 @@ const intake = {
     consentVersion: "2026-01",
 };
 describe("patient onboarding API", () => {
+    it("saves and loads profile preferences only for the authenticated patient", async () => {
+        const profileRepository = new TestPatientProfileRepository();
+        const app = createApp({ patientProfileRepository: profileRepository });
+        const patientA = request.agent(app);
+        const patientB = request.agent(app);
+        await patientA.post("/api/auth/register/patient").send(patient);
+        await patientB
+            .post("/api/auth/register/patient")
+            .send({ ...patient, email: "casey@example.com" });
+        const saved = await patientA.put("/api/patient/profile").send({
+            preferredName: "Jordan",
+            country: "NG",
+            language: "English",
+            timezone: "Africa/Lagos",
+            communicationPreferences: "Secure messages",
+            sessionPreferences: "Online sessions",
+            faithPreference: "Optional to discuss",
+        });
+        const loaded = await patientA.get("/api/patient/settings");
+        const otherPatient = await patientB.get("/api/patient/profile");
+        expect(saved.status).toBe(200);
+        expect(loaded.body.profile).toMatchObject({
+            preferredName: "Jordan",
+            faithPreference: "Optional to discuss",
+        });
+        expect(loaded.body.profile).not.toHaveProperty("userId");
+        expect(otherPatient.status).toBe(200);
+        expect(otherPatient.body.profile.preferredName).toBe("");
+        expect(otherPatient.body.profile.preferredName).not.toBe("Jordan");
+    });
+    it("rejects profile changes from non-patients and ignores forged ownership", async () => {
+        const profileRepository = new TestPatientProfileRepository();
+        const app = createApp({ patientProfileRepository: profileRepository });
+        const patientAgent = request.agent(app);
+        const psychologistAgent = request.agent(app);
+        await patientAgent.post("/api/auth/register/patient").send(patient);
+        await psychologistAgent.post("/api/auth/register/psychologist").send({
+            name: "Dr. Casey Lee",
+            email: "casey-psych@example.com",
+            password: "StrongPass!123",
+            confirmPassword: "StrongPass!123",
+            professionalTitle: "Clinical Psychologist",
+            country: "US",
+            licenseInformation: "LIC-12345",
+            specializations: ["Anxiety"],
+            yearsOfExperience: 8,
+            faithCompatibility: "open-to-discussion",
+            termsConsent: true,
+            privacyConsent: true,
+            verificationAgreement: true,
+        });
+        const forged = await patientAgent
+            .put("/api/patient/profile")
+            .send({ preferredName: "Jordan", userId: "another-user" });
+        const psychologistWrite = await psychologistAgent
+            .put("/api/patient/profile")
+            .send({ preferredName: "Not a patient" });
+        expect(forged.status).toBe(400);
+        expect(psychologistWrite.status).toBe(403);
+    });
+    it("marks onboarding complete through its patient-only endpoint", async () => {
+        const profileRepository = new TestPatientProfileRepository();
+        const app = createApp({ patientProfileRepository: profileRepository });
+        const agent = request.agent(app);
+        await agent.post("/api/auth/register/patient").send(patient);
+        const response = await agent
+            .post("/api/patient/onboarding/complete")
+            .send({ preferredName: "Jordan" });
+        expect(response.status).toBe(200);
+        expect(response.body.profile).toMatchObject({
+            preferredName: "Jordan",
+            onboardingComplete: true,
+        });
+    });
     it("stores and returns intake only for the authenticated patient", async () => {
         const repository = new TestIntakeRepository();
         const app = createApp({ patientRepository: repository });

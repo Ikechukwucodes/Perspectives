@@ -7,6 +7,7 @@ import {
   type AuthenticatedRequest,
 } from "../auth/middleware.js";
 import type { AuthStore } from "../auth/store.js";
+import { createNotification } from "../services/notifications.js";
 import { PsychologistApplication } from "../database/models/index.js";
 
 const text = z.string().trim().min(1).max(5000);
@@ -137,6 +138,7 @@ export function createPsychologistOnboardingRouter(
           request.auth!.userId,
           applicationSchema.parse(request.body),
         );
+        void createNotification(request.auth!.userId, "psychologist_application_submitted").catch(() => undefined);
         return response
           .status(201)
           .json({ application, message: "Your application is under review." });

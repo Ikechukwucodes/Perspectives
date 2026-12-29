@@ -3,7 +3,7 @@ import { Router } from "express";
 import formidable from "formidable";
 import { z } from "zod";
 import { requireAuth, requireRole, } from "../auth/middleware.js";
-import { Credential, VerificationDocument, VerificationHistory, } from "../database/models/index.js";
+import { Credential, AuditLog, VerificationDocument, VerificationHistory, } from "../database/models/index.js";
 import { LocalPrivateDocumentStorage, } from "../services/private-document-storage.js";
 const allowedTypes = new Map([
     ["application/pdf", ".pdf"],
@@ -23,14 +23,18 @@ function safeFilename(filename) {
         .slice(0, 120) || "document");
 }
 function publicDocument(record) {
-    const { storageKey: _storageKey, ...safe } = record;
+    const safe = { ...record };
+    delete safe.storageKey;
     return safe;
 }
 export class MongoVerificationDocumentRepository {
     async create(input) {
         const credential = await Credential.create({
             psychologistId: input.psychologistId,
-            credentialType: "Submitted professional document",
+            credentialType: input.credentialType ?? "Submitted professional document",
+            issuingBody: input.issuingBody,
+            registrationNumber: input.registrationNumber,
+            country: input.country,
             status: "pending",
         });
         const document = await VerificationDocument.create({
@@ -129,6 +133,15 @@ function field(fields, name) {
     const value = fields[name];
     return Array.isArray(value) ? value[0] : value;
 }
+function uploadErrorMessage(error) {
+    if (!(error instanceof Error))
+        return undefined;
+    const code = "code" in error ? error.code : undefined;
+    if (code === 1009 || /maxFileSize|max file size/i.test(error.message)) {
+        return "The document must be 10 MB or smaller.";
+    }
+    return undefined;
+}
 function param(request, name) {
     const value = request.params[name];
     return Array.isArray(value) ? value[0] : value;
@@ -148,12 +161,11 @@ export function createPsychologistVerificationRouter(store, repository = new Mon
                 return response
                     .status(400)
                     .json({ message: "This document type is not supported." });
-            const { readFile } = await import("node:fs/promises");
+            const { readFile, rm } = await import("node:fs/promises");
             const buffer = await readFile(parsed.file.filepath);
-            const saved = await storage.save({
-                buffer,
-                extension,
-            });
+            const saved = await storage
+                .save({ buffer, extension })
+                .finally(() => rm(parsed.file.filepath, { force: true }));
             const document = await repository.create({
                 psychologistId: request.auth.userId,
                 originalFilename: safeFilename(parsed.file.originalFilename ??
@@ -162,6 +174,10 @@ export function createPsychologistVerificationRouter(store, repository = new Mon
                 mimeType,
                 sizeBytes: parsed.file.size,
                 storageKey: saved.storageKey,
+                credentialType: field(parsed.fields, "credentialType"),
+                issuingBody: field(parsed.fields, "issuingBody"),
+                registrationNumber: field(parsed.fields, "registrationNumber"),
+                country: field(parsed.fields, "country"),
             });
             return response.status(201).json({
                 document: publicDocument(document),
@@ -169,6 +185,9 @@ export function createPsychologistVerificationRouter(store, repository = new Mon
             });
         }
         catch (error) {
+            const message = uploadErrorMessage(error);
+            if (message)
+                return response.status(400).json({ message });
             return next(error);
         }
     });
@@ -184,9 +203,12 @@ export function createPsychologistVerificationRouter(store, repository = new Mon
     });
     return router;
 }
-export function createAdminVerificationRouter(store, repository = new MongoVerificationDocumentRepository(), storage = new LocalPrivateDocumentStorage(), now = () => Date.now()) {
+export function createAdminVerificationRouter(store, repository = new MongoVerificationDocumentRepository(), storage = new LocalPrivateDocumentStorage(), now = () => Date.now(), auditRepository) {
     const router = Router();
     const adminOnly = [requireAuth(store, now), requireRole("admin")];
+    const audit = auditRepository ?? {
+        create: (entry) => AuditLog.create(entry),
+    };
     router.get("/verification/documents/:documentId", ...adminOnly, async (request, response, next) => {
         try {
             const document = await repository.findById(param(request, "documentId"));
@@ -196,6 +218,12 @@ export function createAdminVerificationRouter(store, repository = new MongoVerif
                 return response
                     .status(404)
                     .json({ message: "Document content is unavailable." });
+            await audit.create({
+                actorId: request.auth.userId,
+                action: "verification_document_viewed",
+                entityType: "verification_document",
+                entityId: document.id,
+            });
             response
                 .type(document.mimeType)
                 .send(await storage.read(document.storageKey));
@@ -223,6 +251,13 @@ export function createAdminVerificationRouter(store, repository = new MongoVerif
                 fromStatus: existing.status,
                 toStatus: input.status,
                 notes: input.reviewNotes,
+            });
+            await audit.create({
+                actorId: request.auth.userId,
+                action: "verification_document_status_updated",
+                entityType: "verification_document",
+                entityId: documentId,
+                metadata: { status: input.status },
             });
             return response.json({
                 document: publicDocument(document),

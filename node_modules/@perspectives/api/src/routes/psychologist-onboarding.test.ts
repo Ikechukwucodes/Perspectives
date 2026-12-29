@@ -63,8 +63,11 @@ class TestApplicationRepository implements PsychologistApplicationRepository {
 }
 
 class EmptyVerifiedRepository implements VerifiedPsychologistRepository {
-  async listVerified() {
-    return [];
+  async search() {
+    return { profiles: [], total: 0 };
+  }
+  async findPublicById() {
+    return undefined;
   }
 }
 

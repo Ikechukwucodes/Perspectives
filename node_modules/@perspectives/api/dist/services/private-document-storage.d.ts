@@ -7,6 +7,7 @@ export interface PrivateDocumentStorage {
         storageKey: string;
     }>;
     read(storageKey: string): Promise<Buffer>;
+    delete?(storageKey: string): Promise<void>;
 }
 export declare class LocalPrivateDocumentStorage implements PrivateDocumentStorage {
     private readonly rootDirectory;
@@ -15,4 +16,5 @@ export declare class LocalPrivateDocumentStorage implements PrivateDocumentStora
         storageKey: string;
     }>;
     read(storageKey: string): Promise<NonSharedBuffer>;
+    delete(storageKey: string): Promise<void>;
 }

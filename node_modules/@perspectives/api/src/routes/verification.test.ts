@@ -88,6 +88,31 @@ async function createPsychologistAgent(app: ReturnType<typeof createApp>) {
 }
 
 describe("private credential verification", () => {
+  it("rejects unsupported file types and files larger than 10 MB", async () => {
+    const repository = new TestVerificationRepository();
+    const app = createApp({
+      verificationDocumentRepository: repository,
+      privateDocumentStorage: new TestPrivateStorage(),
+    });
+    const agent = await createPsychologistAgent(app);
+
+    const unsupported = await agent
+      .post("/api/psychologist/documents")
+      .field("credentialType", "Professional license")
+      .attach(
+        "document",
+        Buffer.from("not an approved document"),
+        "license.txt",
+      );
+    const oversized = await agent
+      .post("/api/psychologist/documents")
+      .field("credentialType", "Professional license")
+      .attach("document", Buffer.alloc(10 * 1024 * 1024 + 1), "license.pdf");
+
+    expect(unsupported.status).toBe(400);
+    expect(oversized.status).toBe(400);
+  });
+
   it("allows a psychologist to submit a validated document and keeps it private", async () => {
     const repository = new TestVerificationRepository();
     const app = createApp({
@@ -145,6 +170,10 @@ describe("private credential verification", () => {
     const app = createApp({
       verificationDocumentRepository: repository,
       privateDocumentStorage: new TestPrivateStorage(),
+      auditLogRepository: {
+        create: async (entry) => entry,
+        list: async () => [],
+      },
     });
     const psychologistAgent = await createPsychologistAgent(app);
     const uploaded = await psychologistAgent

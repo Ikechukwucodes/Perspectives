@@ -23,6 +23,7 @@ export interface AuthStore {
     findUserById(id: string): UserRecord | undefined;
     hasRole(role: UserRole): boolean;
     createUser(input: Omit<UserRecord, "id" | "createdAt">): UserRecord;
+    persistUser(user: UserRecord): Promise<void>;
     createSession(input: Omit<RefreshSession, "id">): RefreshSession;
     findSession(tokenHash: string): RefreshSession | undefined;
     revokeSession(id: string, at: number): void;
@@ -38,10 +39,17 @@ export declare class InMemoryAuthStore implements AuthStore {
     findUserById(id: string): UserRecord | undefined;
     hasRole(role: UserRole): boolean;
     createUser(input: Omit<UserRecord, "id" | "createdAt">): UserRecord;
+    persistUser(user: UserRecord): Promise<void>;
+    importUser(user: UserRecord): void;
     createSession(input: Omit<RefreshSession, "id">): RefreshSession;
     findSession(tokenHash: string): RefreshSession | undefined;
     revokeSession(id: string, at: number): void;
     revokeAccess(jti: string, at: number): void;
     isAccessRevoked(jti: string): boolean;
+}
+/** Loads durable user accounts from MongoDB while keeping auth lookups local and synchronous. */
+export declare class MongoAuthStore extends InMemoryAuthStore {
+    initialize(): Promise<void>;
+    persistUser(user: UserRecord): Promise<void>;
 }
 export declare function toSafeUser(user: UserRecord): SafeUser;

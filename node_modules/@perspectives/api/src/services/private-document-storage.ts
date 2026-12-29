@@ -10,6 +10,7 @@ export type PrivateDocumentFile = {
 export interface PrivateDocumentStorage {
   save(file: PrivateDocumentFile): Promise<{ storageKey: string }>;
   read(storageKey: string): Promise<Buffer>;
+  delete?(storageKey: string): Promise<void>;
 }
 
 export class LocalPrivateDocumentStorage implements PrivateDocumentStorage {
@@ -34,5 +35,17 @@ export class LocalPrivateDocumentStorage implements PrivateDocumentStorage {
       throw new Error("Invalid private document key.");
     }
     return readFile(join(this.rootDirectory, storageKey));
+  }
+
+  async delete(storageKey: string) {
+    if (
+      storageKey.includes("..") ||
+      storageKey.includes("/") ||
+      storageKey.includes("\\")
+    ) {
+      throw new Error("Invalid private document key.");
+    }
+    const { rm } = await import("node:fs/promises");
+    await rm(join(this.rootDirectory, storageKey), { force: true });
   }
 }

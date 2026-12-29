@@ -1,18 +1,74 @@
-import { useState, type ReactNode } from "react";
-import { BrowserRouter, Link, Route, Routes } from "react-router-dom";
+import {
+  lazy,
+  Suspense,
+  useDeferredValue,
+  useEffect,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
+import {
+  BrowserRouter,
+  Link,
+  NavLink,
+  Route,
+  Routes,
+  useNavigate,
+  useParams,
+} from "react-router-dom";
 import {
   ArrowRight,
+  BookOpen,
   Check,
+  ClipboardCheck,
   ChevronDown,
   HeartHandshake,
+  Search,
+  SlidersHorizontal,
+  LayoutDashboard,
   Menu,
-  Quote,
   ShieldCheck,
+  ScrollText,
   Sparkles,
   Stethoscope,
   Users,
   X,
 } from "lucide-react";
+import { AuthPage } from "./AuthPage";
+import { ThemeProvider, ThemeToggle } from "./Theme";
+import { apiBase } from "./api";
+import { UiState } from "./UiState";
+import { HeroCarousel } from "./HeroCarousel";
+import { NotificationBell, NotificationCenter } from "./NotificationCenter";
+import {
+  AdminChristianResourcesPage,
+  ChristianResourcesPage,
+} from "./ChristianResourcesPage";
+import {
+  AdminModerationPage,
+  CrisisSupportPage,
+  ProfileReportForm,
+  SafetyPage,
+} from "./SafetyPages";
+
+const MessagingPage = lazy(() =>
+  import("./MessagingPage").then((module) => ({
+    default: module.MessagingPage,
+  })),
+);
+const CrisisResourceAdminPage = lazy(() =>
+  import("./CrisisResourceAdminPage").then((module) => ({
+    default: module.CrisisResourceAdminPage,
+  })),
+);
+const AdminOperationsPage = lazy(() =>
+  import("./AdminOperationsPage").then((module) => ({
+    default: module.AdminOperationsPage,
+  })),
+);
+const PaymentsPage = lazy(() =>
+  import("./PaymentsPage").then((module) => ({ default: module.PaymentsPage })),
+);
 
 type Story = {
   name: string;
@@ -197,6 +253,7 @@ function LandingPage() {
           <Link to="/faq" onClick={closeMenu}>
             FAQ
           </Link>
+          <ThemeToggle />
           <Link className="nav-login" to="/login" onClick={closeMenu}>
             Sign in
           </Link>
@@ -217,12 +274,18 @@ function LandingPage() {
               <span className="eyebrow-dot" /> Professional care · room for
               faith
             </p>
-            <h1>
-              Care that honors the whole of you.{" "}
-              <span className="hero-title-gradient">
-                A new perspective on mental health.
+            <h1
+              className="hero-title"
+              aria-label="A new perspective on mental health"
+            >
+              <span className="hero-title-line">A NEW PERSPECTIVE</span>
+              <span className="hero-title-line hero-title-gradient">
+                ON MENTAL HEALTH
               </span>
             </h1>
+            <p className="hero-subheadline">
+              Care that honors the whole of you.
+            </p>
             <p className="hero-lede">
               Find thoughtful, private support from a verified Christian
               psychologist—professionally grounded, compassionate and shaped
@@ -248,34 +311,7 @@ function LandingPage() {
               design · Your pace
             </p>
           </div>
-          <div
-            className="hero-art"
-            aria-label="Abstract perspectives logo illustration"
-            role="img"
-          >
-            <div className="art-orbit orbit-one" />
-            <div className="art-orbit orbit-two" />
-            <div className="art-sun" />
-            <div className="art-card art-card-top">
-              <span className="mini-avatar" style={{ background: story.color }}>
-                {story.initials}
-              </span>
-              <span>
-                <b>Verified care</b>
-                <small>Human connection first</small>
-              </span>
-              <Check size={16} />
-            </div>
-            <div className="art-card art-card-bottom">
-              <Quote size={18} />
-              <span>
-                There is room for
-                <br />
-                <b>where you are today.</b>
-              </span>
-            </div>
-            <span className="art-caption">your story, held with care</span>
-          </div>
+          <HeroCarousel />
         </section>
 
         <section className="trust-strip">
@@ -690,6 +726,8 @@ function PublicHeader() {
         <Link to="/safety" onClick={closeMenu}>
           Safety
         </Link>
+        <ThemeToggle />
+        <NotificationBell />
         <Link className="nav-login" to="/login" onClick={closeMenu}>
           Sign in
         </Link>
@@ -727,6 +765,26 @@ function PublicFooter() {
   );
 }
 
+function NotificationsPage() {
+  return (
+    <div className="page-shell">
+      <PublicHeader />
+      <NotificationCenter />
+      <PublicFooter />
+    </div>
+  );
+}
+
+function PublicSafetyLayout({ children }: { children: ReactNode }) {
+  return (
+    <div className="site-shell page-shell">
+      <PublicHeader />
+      {children}
+      <PublicFooter />
+    </div>
+  );
+}
+
 type PageContent = {
   eyebrow: string;
   title: string;
@@ -757,7 +815,7 @@ const pageContent: Record<string, PageContent> = {
     eyebrow: "Psychologists",
     title: "Find a thoughtful professional fit.",
     description:
-      "Explore how verified Christian psychologists will share their specialties, approach and availability. Profiles shown here are for development only.",
+      "Browse professional profiles after credential review. Compare qualifications, specialties, languages, session options and faith compatibility before deciding whether to request contact.",
   },
   safety: {
     eyebrow: "Safety & boundaries",
@@ -774,14 +832,13 @@ const pageContent: Record<string, PageContent> = {
   login: {
     eyebrow: "Welcome back",
     title: "Continue your perspective.",
-    description:
-      "Sign in to your PERSPECTIVES account. Authentication is being connected in the next product phase.",
+    description: "Sign in to continue to your PERSPECTIVES account.",
   },
   register: {
     eyebrow: "Start gently",
     title: "Create your perspective.",
     description:
-      "This development form previews the patient registration experience. It does not submit or create a real account yet.",
+      "Create a private account to begin exploring professional support at your own pace.",
   },
   "join-as-psychologist": {
     eyebrow: "For psychologists",
@@ -797,10 +854,34 @@ const pageContent: Record<string, PageContent> = {
   },
 };
 
+function NotFoundPage() {
+  return (
+    <div className="site-shell page-shell">
+      <PublicHeader />
+      <main className="page-main">
+        <UiState
+          kind="empty"
+          title="This page could not be found"
+          description="The address may have changed. Return to the homepage or explore psychologists."
+          action={
+            <div className="status-page-actions">
+              <Link className="button" to="/">
+                Back to homepage
+              </Link>
+              <Link className="button button-secondary" to="/psychologists">
+                Explore psychologists
+              </Link>
+            </div>
+          }
+        />
+      </main>
+      <PublicFooter />
+    </div>
+  );
+}
+
 function StaticPage({ page }: { page: string }) {
   const content = pageContent[page];
-  const isForm =
-    page === "login" || page === "register" || page === "join-as-psychologist";
   return (
     <div className="site-shell page-shell">
       <PublicHeader />
@@ -823,8 +904,8 @@ function StaticPage({ page }: { page: string }) {
           <PsychologistsPage />
         ) : page === "join-as-psychologist" ? (
           <PsychologistOnboardingPage />
-        ) : isForm ? (
-          <PreviewForm page={page} />
+        ) : page === "login" || page === "register" ? (
+          <AuthPage mode={page} />
         ) : (
           <ContentBlocks page={page} />
         )}
@@ -904,11 +985,12 @@ const initialPsychologistWizardData: PsychologistWizardData = {
 };
 
 function PsychologistOnboardingPage() {
+  const navigate = useNavigate();
   const [step, setStep] = useState(0);
   const [data, setData] = useState(initialPsychologistWizardData);
-  const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [verificationFile, setVerificationFile] = useState<File | null>(null);
 
   const update = (
     field: keyof PsychologistWizardData,
@@ -951,44 +1033,124 @@ function PsychologistOnboardingPage() {
     setSaving(true);
     setError(null);
     try {
-      const apiUrl = import.meta.env.VITE_API_URL ?? "http://localhost:4000";
-      const authResponse = await fetch(
-        `${apiUrl}/api/auth/register/psychologist`,
-        {
-          method: "POST",
-          credentials: "include",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            name: data.name,
-            email: data.email,
-            password: data.password,
-            confirmPassword: data.confirmPassword,
-            professionalTitle: data.professionalTitle,
-            country: data.country,
-            licenseInformation: data.licenseNumber,
-            specializations: data.specializations
-              .split(",")
-              .map((item) => item.trim())
-              .filter(Boolean),
-            yearsOfExperience: Number(data.yearsOfExperience),
-            faithCompatibility: data.faithCompatibility,
-            termsConsent: data.termsConsent,
-            privacyConsent: data.privacyConsent,
-            verificationAgreement: data.verificationAgreement,
-          }),
-        },
-      );
-      if (!authResponse.ok) {
-        const body = (await authResponse.json().catch(() => null)) as {
-          message?: string;
-        } | null;
+      if (!verificationFile) {
         throw new Error(
-          body?.message ?? "Please check your account details and try again.",
+          "Please choose a verification document before submitting.",
+        );
+      }
+      const registration = {
+        name: data.name,
+        email: data.email,
+        password: data.password,
+        confirmPassword: data.confirmPassword,
+        professionalTitle: data.professionalTitle,
+        country: data.country,
+        licenseInformation: data.licenseNumber,
+        specializations: data.specializations
+          .split(",")
+          .map((item) => item.trim())
+          .filter(Boolean),
+        yearsOfExperience: Number(data.yearsOfExperience),
+        faithCompatibility: data.faithCompatibility,
+        termsConsent: data.termsConsent,
+        privacyConsent: data.privacyConsent,
+        verificationAgreement: data.verificationAgreement,
+      };
+      const currentResponse = await fetch(`${apiBase}/api/auth/me`, {
+        credentials: "include",
+      });
+      let authenticatedAsPsychologist = false;
+      if (currentResponse.ok) {
+        const current = (await currentResponse.json().catch(() => ({}))) as {
+          user?: { role?: string };
+        };
+        if (current.user?.role !== "psychologist") {
+          throw new Error(
+            "Sign out, then continue with a psychologist account.",
+          );
+        }
+        authenticatedAsPsychologist = true;
+      }
+      if (!authenticatedAsPsychologist) {
+        const registerResponse = await fetch(
+          `${apiBase}/api/auth/register/psychologist`,
+          {
+            method: "POST",
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(registration),
+          },
+        );
+        if (!registerResponse.ok) {
+          const registrationError = (await registerResponse
+            .json()
+            .catch(() => ({}))) as {
+            message?: string;
+            fields?: Record<string, string[]>;
+          };
+          if (registerResponse.status === 409) {
+            const loginResponse = await fetch(`${apiBase}/api/auth/login`, {
+              method: "POST",
+              credentials: "include",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                email: data.email,
+                password: data.password,
+              }),
+            });
+            const loginResult = (await loginResponse
+              .json()
+              .catch(() => ({}))) as {
+              user?: { role?: string };
+              message?: string;
+            };
+            if (
+              !loginResponse.ok ||
+              loginResult.user?.role !== "psychologist"
+            ) {
+              throw new Error(
+                "An account already exists for this email. Sign in with its password to continue the application.",
+              );
+            }
+          } else {
+            const fieldMessages = Object.values(
+              registrationError.fields ?? {},
+            ).flat();
+            throw new Error(
+              fieldMessages.length
+                ? fieldMessages.join(" ")
+                : (registrationError.message ??
+                    "Please check the account details and try again."),
+            );
+          }
+        }
+      }
+
+      const documentData = new FormData();
+      documentData.append(
+        "credentialType",
+        "Professional verification document",
+      );
+      documentData.append("document", verificationFile);
+      const documentResponse = await fetch(
+        `${apiBase}/api/psychologist/documents`,
+        { method: "POST", credentials: "include", body: documentData },
+      );
+      const documentBody = (await documentResponse
+        .json()
+        .catch(() => null)) as {
+        document?: { id?: string };
+        message?: string;
+      } | null;
+      if (!documentResponse.ok || !documentBody?.document?.id) {
+        throw new Error(
+          documentBody?.message ??
+            "Your verification document could not be submitted.",
         );
       }
 
       const applicationResponse = await fetch(
-        `${apiUrl}/api/psychologist/application`,
+        `${apiBase}/api/psychologist/application`,
         {
           method: "POST",
           credentials: "include",
@@ -1030,20 +1192,24 @@ function PsychologistOnboardingPage() {
               .filter(Boolean),
             faithCompatibility: data.faithCompatibility,
             faithIntegrationApproach: data.faithIntegrationApproach,
-            verificationDocumentIds: [data.verificationDocuments],
+            verificationDocumentIds: [documentBody.document.id],
           }),
         },
       );
       if (!applicationResponse.ok) {
         const body = (await applicationResponse.json().catch(() => null)) as {
           message?: string;
+          fields?: Record<string, string[]>;
         } | null;
+        const fieldMessages = Object.values(body?.fields ?? {}).flat();
         throw new Error(
-          body?.message ??
-            "Your account was created, but the application could not be submitted.",
+          fieldMessages.length
+            ? fieldMessages.join(" ")
+            : (body?.message ??
+                "Your account was created, but the application could not be submitted."),
         );
       }
-      setSubmitted(true);
+      navigate("/psychologist/application", { replace: true });
     } catch (submissionError) {
       setError(
         submissionError instanceof Error
@@ -1054,26 +1220,6 @@ function PsychologistOnboardingPage() {
       setSaving(false);
     }
   };
-
-  if (submitted)
-    return (
-      <section className="form-card status-card" aria-live="polite">
-        <span className="status-pill">PENDING</span>
-        <h2>Your application is under review.</h2>
-        <p>
-          Thank you for sharing your professional information. An administrator
-          will review your credentials and documents before any public profile
-          is published.
-        </p>
-        <div className="notice notice-coral">
-          <ShieldCheck size={18} />
-          <span>
-            Your account is not publicly verified yet. Verification is never
-            automatic.
-          </span>
-        </div>
-      </section>
-    );
 
   return (
     <section className="onboarding-layout">
@@ -1099,6 +1245,7 @@ function PsychologistOnboardingPage() {
         className="form-card wizard-card"
         onSubmit={(event) => {
           event.preventDefault();
+          if (!event.currentTarget.reportValidity()) return;
           if (step < 11) setStep((current) => current + 1);
           else void submitApplication();
         }}
@@ -1221,7 +1368,21 @@ function PsychologistOnboardingPage() {
         )}
         {step === 9 && (
           <div className="form-grid">
-            {input("verificationDocuments", "Verification document reference")}
+            <label className="wizard-full">
+              Verification document
+              <small>
+                PDF, JPG or PNG only. Maximum size: 10 MB. This document is
+                private and reviewed only by authorized administrators.
+              </small>
+              <input
+                required
+                type="file"
+                accept="application/pdf,image/jpeg,image/png"
+                onChange={(event) =>
+                  setVerificationFile(event.target.files?.[0] ?? null)
+                }
+              />
+            </label>
           </div>
         )}
         {step === 10 && (
@@ -1233,8 +1394,7 @@ function PsychologistOnboardingPage() {
             <p>{data.specializations || "Specializations not yet added"}</p>
             <p>{data.licenseNumber || "License details not yet added"}</p>
             <p>
-              {data.verificationDocuments ||
-                "Verification document not yet added"}
+              {verificationFile?.name || "Verification document not yet added"}
             </p>
             <div className="notice">
               <ShieldCheck size={18} />
@@ -1308,6 +1468,653 @@ function PsychologistOnboardingPage() {
         </div>
       </form>
     </section>
+  );
+}
+
+function PsychologistApplicationPage() {
+  const [status, setStatus] = useState("");
+  const [applicationStatus, setApplicationStatus] = useState("");
+  useEffect(() => {
+    let active = true;
+    void fetch(`${apiBase}/api/psychologist/application`, {
+      credentials: "include",
+    })
+      .then(async (response) => {
+        const body = (await response.json().catch(() => ({}))) as {
+          application?: { status?: string };
+          message?: string;
+        };
+        if (!response.ok)
+          throw new Error(
+            body.message ??
+              (response.status === 404
+                ? "No application has been submitted yet."
+                : "Sign in as a psychologist to view your application."),
+          );
+        if (active) {
+          setApplicationStatus(body.application?.status ?? "pending");
+          setStatus("");
+        }
+      })
+      .catch((error: unknown) => {
+        if (active)
+          setStatus(
+            error instanceof Error
+              ? error.message
+              : "Unable to load your application.",
+          );
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+  const normalized = applicationStatus.replaceAll("_", " ");
+  return (
+    <div className="site-shell page-shell">
+      <PublicHeader />
+      <main className="page-main">
+        <section className="form-card status-card" aria-live="polite">
+          <p className="eyebrow">Professional application</p>
+          <h1>
+            {status
+              ? "Application status"
+              : applicationStatus === "verified"
+                ? "Your profile is verified."
+                : "Your application is under review."}
+          </h1>
+          {status ? (
+            <p role="alert">{status}</p>
+          ) : (
+            <>
+              <span className="status-pill">{normalized || "checking"}</span>
+              <p>
+                {applicationStatus === "verified"
+                  ? "Your verified profile can be discovered by patients."
+                  : "An administrator will review your information and credentials. Your profile will not appear in the public directory until it is approved."}
+              </p>
+            </>
+          )}
+          <div className="status-page-actions">
+            <Link
+              className="button button-secondary"
+              to="/join-as-psychologist"
+            >
+              Review application
+            </Link>
+            <Link className="text-link" to="/psychologist/appointments">
+              Appointments
+            </Link>
+            <Link className="text-link" to="/psychologist/requests">
+              Message requests
+            </Link>
+          </div>
+        </section>
+      </main>
+      <PublicFooter />
+    </div>
+  );
+}
+
+function PsychologistNav() {
+  return (
+    <nav className="patient-nav" aria-label="Psychologist navigation">
+      <NavLink to="/psychologist/dashboard">Dashboard</NavLink>
+      <NavLink to="/psychologist/application">Application</NavLink>
+      <NavLink to="/psychologist/profile">Public profile</NavLink>
+      <NavLink to="/psychologist/requests">Message requests</NavLink>
+      <NavLink to="/psychologist/messages">Messages</NavLink>
+      <NavLink to="/psychologist/appointments">Appointments</NavLink>
+      <NavLink to="/psychologist/availability">Availability</NavLink>
+      <NavLink to="/psychologist/earnings">Earnings</NavLink>
+    </nav>
+  );
+}
+
+function PsychologistAccessGate({ children }: { children: ReactNode }) {
+  const navigate = useNavigate();
+  const [state, setState] = useState<
+    "checking" | "allowed" | "signed-out" | "wrong-role"
+  >("checking");
+  useEffect(() => {
+    let active = true;
+    void fetch(`${apiBase}/api/auth/me`, { credentials: "include" })
+      .then(async (response) => {
+        const body = (await response.json().catch(() => ({}))) as {
+          user?: { role?: string };
+        };
+        if (!active) return;
+        if (response.status === 401) setState("signed-out");
+        else if (response.ok && body.user?.role === "psychologist")
+          setState("allowed");
+        else setState("wrong-role");
+      })
+      .catch(() => {
+        if (active) setState("signed-out");
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+  if (state === "allowed") return children;
+  if (state === "checking")
+    return (
+      <main className="page-main">
+        <p role="status">Checking your professional account…</p>
+      </main>
+    );
+  return (
+    <div className="site-shell page-shell">
+      <PublicHeader />
+      <main className="page-main">
+        <section className="form-card status-card">
+          <p className="eyebrow">Psychologist workspace</p>
+          <h1>
+            {state === "wrong-role"
+              ? "Switch to your psychologist account."
+              : "Sign in to continue."}
+          </h1>
+          <p>
+            {state === "wrong-role"
+              ? "The current session belongs to another account type. Sign out, then sign in with the psychologist account used for your application."
+              : "Sign in with the psychologist account connected to your professional application."}
+          </p>
+          <div className="status-page-actions">
+            {state === "wrong-role" ? (
+              <button
+                className="button"
+                type="button"
+                onClick={async () => {
+                  await fetch(`${apiBase}/api/auth/logout`, {
+                    method: "POST",
+                    credentials: "include",
+                  });
+                  navigate("/login", { replace: true });
+                }}
+              >
+                Sign out and switch accounts
+              </button>
+            ) : (
+              <Link className="button" to="/login">
+                Sign in
+              </Link>
+            )}
+            <Link className="text-link" to="/join-as-psychologist">
+              Psychologist registration
+            </Link>
+          </div>
+        </section>
+      </main>
+      <PublicFooter />
+    </div>
+  );
+}
+
+function PsychologistDashboardPage() {
+  const [requests, setRequests] = useState<
+    Array<{
+      id: string;
+      status: string;
+      createdAt?: string;
+      patientName?: string;
+      introduction?: string;
+    }>
+  >([]);
+  const [message, setMessage] = useState("");
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch(`${apiBase}/api/message-requests`, {
+      credentials: "include",
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        const body = (await response.json().catch(() => ({}))) as {
+          requests?: typeof requests;
+          message?: string;
+        };
+        if (!response.ok)
+          throw new Error(
+            body.message ??
+              "Sign in with your psychologist account to view your dashboard.",
+          );
+        setRequests(body.requests ?? []);
+      })
+      .catch((reason: unknown) => {
+        if (!controller.signal.aborted)
+          setMessage(
+            reason instanceof Error
+              ? reason.message
+              : "Unable to load the dashboard.",
+          );
+      });
+    return () => controller.abort();
+  }, []);
+  const pendingCount = requests.filter(
+    (item) => item.status === "pending",
+  ).length;
+  return (
+    <div className="site-shell page-shell patient-shell">
+      <PublicHeader />
+      <main className="page-main">
+        <PsychologistNav />
+        <section className="page-hero">
+          <p className="eyebrow">Psychologist workspace</p>
+          <h1>Your practice space.</h1>
+          <p>
+            Review patient contact requests, keep your public profile current,
+            and manage your schedule.
+          </p>
+        </section>
+        {message && (
+          <div className="notice" role="alert">
+            {message}
+          </div>
+        )}
+        <section className="dashboard-grid">
+          <article className="content-card">
+            <p className="eyebrow">Patient contact</p>
+            <h2>
+              {pendingCount} pending message{" "}
+              {pendingCount === 1 ? "request" : "requests"}
+            </h2>
+            <p>
+              Requests include only the patient’s optional introduction, not
+              their private intake.
+            </p>
+            <Link className="button" to="/psychologist/requests">
+              Open requests <ArrowRight size={16} />
+            </Link>
+          </article>
+          <article className="content-card">
+            <p className="eyebrow">Professional profile</p>
+            <h2>Share your approach</h2>
+            <p>
+              Update your biography or add a general motivational reflection.
+              Your profile is public only after verification.
+            </p>
+            <Link className="button-secondary" to="/psychologist/profile">
+              Edit public bio
+            </Link>
+          </article>
+        </section>
+        <section
+          className="appointment-list"
+          aria-label="Recent patient message requests"
+        >
+          <div className="directory-results-heading">
+            <h2>Recent message requests</h2>
+            <Link className="text-link" to="/psychologist/requests">
+              View all
+            </Link>
+          </div>
+          {!requests.length && !message && (
+            <p>
+              No message requests yet. Requests appear after a patient completes
+              onboarding and intake and your profile is verified.
+            </p>
+          )}
+          {requests.slice(0, 5).map((item) => (
+            <article
+              className="content-card message-request-card"
+              key={item.id}
+            >
+              <p className="eyebrow">{item.status.replaceAll("_", " ")}</p>
+              <h3>{item.patientName || "Patient"}</h3>
+              {item.createdAt && (
+                <p>{new Date(item.createdAt).toLocaleString()}</p>
+              )}
+              {item.introduction && (
+                <p className="message-request-introduction">
+                  {item.introduction}
+                </p>
+              )}
+              {item.status === "pending" && (
+                <Link className="button" to="/psychologist/requests">
+                  Review request <ArrowRight size={16} />
+                </Link>
+              )}
+              {item.status === "accepted" && (
+                <Link className="button-secondary" to="/psychologist/messages">
+                  Open messages
+                </Link>
+              )}
+            </article>
+          ))}
+        </section>
+      </main>
+      <PublicFooter />
+    </div>
+  );
+}
+
+function PsychologistMessageRequestsPage() {
+  const navigate = useNavigate();
+  const [requests, setRequests] = useState<
+    Array<{
+      id: string;
+      status: string;
+      createdAt?: string;
+      patientName?: string;
+      introduction?: string;
+      conversationId?: string;
+    }>
+  >([]);
+  const [message, setMessage] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [reload, setReload] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch(`${apiBase}/api/message-requests`, {
+      credentials: "include",
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        const body = (await response.json().catch(() => ({}))) as {
+          requests?: typeof requests;
+          message?: string;
+        };
+        if (!response.ok)
+          throw new Error(
+            response.status === 403
+              ? "Sign in with a psychologist account to review contact requests."
+              : (body.message ?? "Unable to load contact requests."),
+          );
+        setRequests(body.requests ?? []);
+        setMessage("");
+      })
+      .catch((reason: unknown) => {
+        if (!controller.signal.aborted)
+          setMessage(
+            reason instanceof Error
+              ? reason.message
+              : "Unable to load contact requests.",
+          );
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [reload]);
+
+  async function respond(id: string, action: "accept" | "decline") {
+    const response = await fetch(
+      `${apiBase}/api/message-requests/${encodeURIComponent(id)}`,
+      {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      },
+    );
+    const body = (await response.json().catch(() => ({}))) as {
+      request?: (typeof requests)[number];
+      message?: string;
+      conversationId?: string;
+    };
+    if (!response.ok) {
+      setMessage(body.message ?? "Unable to update this request.");
+      return;
+    }
+    setRequests((current) =>
+      current.map((item) =>
+        item.id === id
+          ? (body.request ?? {
+              ...item,
+              status: action === "accept" ? "accepted" : "declined",
+            })
+          : item,
+      ),
+    );
+    setMessage(
+      action === "accept"
+        ? "Request accepted. A private conversation is ready."
+        : "Request declined.",
+    );
+    if (action === "accept" && body.conversationId)
+      navigate("/psychologist/messages");
+  }
+
+  return (
+    <div className="site-shell page-shell patient-shell">
+      <PublicHeader />
+      <main className="page-main">
+        <PsychologistNav />
+        <section className="page-hero">
+          <p className="eyebrow">Patient contact</p>
+          <h1>Message requests.</h1>
+          <p>
+            Review a brief introduction before opening a private conversation.
+            Patient intake information is not included here.
+          </p>
+        </section>
+        {message && (
+          <p className="notice" role="status">
+            {message}
+          </p>
+        )}
+        {loading && <p role="status">Loading requests…</p>}
+        {!loading && !requests.length && !message && (
+          <section className="content-card directory-empty">
+            <h2>No message requests yet</h2>
+            <p>
+              New requests from patients who completed onboarding and intake
+              will appear here after your professional profile is verified.
+            </p>
+          </section>
+        )}
+        <section
+          className="appointment-list"
+          aria-label="Patient message requests"
+        >
+          {requests.map((item) => (
+            <article
+              className="content-card message-request-card"
+              key={item.id}
+            >
+              <p className="eyebrow">{item.status.replaceAll("_", " ")}</p>
+              <h2>{item.patientName || "Patient"}</h2>
+              {item.createdAt && (
+                <p>Received {new Date(item.createdAt).toLocaleString()}</p>
+              )}
+              {item.introduction && (
+                <p className="message-request-introduction">
+                  {item.introduction}
+                </p>
+              )}
+              {item.status === "pending" && (
+                <div className="appointment-actions">
+                  <button
+                    className="button"
+                    type="button"
+                    onClick={() => void respond(item.id, "accept")}
+                  >
+                    Accept request
+                  </button>
+                  <button
+                    className="button-secondary"
+                    type="button"
+                    onClick={() => void respond(item.id, "decline")}
+                  >
+                    Decline
+                  </button>
+                </div>
+              )}
+              {item.status === "accepted" && (
+                <Link className="button" to="/psychologist/messages">
+                  Open messages <ArrowRight size={16} />
+                </Link>
+              )}
+            </article>
+          ))}
+        </section>
+        <button
+          className="button-secondary"
+          type="button"
+          onClick={() => {
+            setLoading(true);
+            setReload((value) => value + 1);
+          }}
+        >
+          Refresh requests
+        </button>
+      </main>
+      <PublicFooter />
+    </div>
+  );
+}
+
+function PsychologistProfileEditorPage() {
+  const [profile, setProfile] = useState<{
+    displayName?: string;
+    professionalTitle?: string;
+    bio?: string;
+    specializations?: string[];
+    languages?: string[];
+    verificationStatus?: string;
+  }>({});
+  const [status, setStatus] = useState("Loading your professional profile…");
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch(`${apiBase}/api/psychologist/profile`, {
+      credentials: "include",
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        const body = (await response.json().catch(() => ({}))) as {
+          profile?: typeof profile;
+          message?: string;
+        };
+        if (!response.ok)
+          throw new Error(
+            body.message ?? "Sign in as a psychologist to edit your profile.",
+          );
+        setProfile(body.profile ?? {});
+        setStatus("");
+      })
+      .catch((reason: unknown) => {
+        if (!controller.signal.aborted)
+          setStatus(
+            reason instanceof Error
+              ? reason.message
+              : "Unable to load your profile.",
+          );
+      });
+    return () => controller.abort();
+  }, []);
+
+  async function saveProfile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSaving(true);
+    const form = new FormData(event.currentTarget);
+    const response = await fetch(`${apiBase}/api/psychologist/profile`, {
+      method: "PATCH",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ...(String(form.get("displayName") ?? "").trim()
+          ? { displayName: String(form.get("displayName")).trim() }
+          : {}),
+        bio: String(form.get("bio") ?? "").trim(),
+      }),
+    });
+    const body = (await response.json().catch(() => ({}))) as {
+      profile?: typeof profile;
+      message?: string;
+    };
+    setSaving(false);
+    if (!response.ok) {
+      setStatus(body.message ?? "Unable to save profile.");
+      return;
+    }
+    setProfile(body.profile ?? profile);
+    setStatus("Your public profile has been updated.");
+  }
+
+  return (
+    <div className="site-shell page-shell patient-shell">
+      <PublicHeader />
+      <main className="page-main">
+        <PsychologistNav />
+        <section className="page-hero">
+          <p className="eyebrow">Your professional presence</p>
+          <h1>Share your approach.</h1>
+          <p>
+            Your profile is visible in discovery only after an administrator
+            verifies your professional application.
+          </p>
+        </section>
+        {profile.verificationStatus &&
+          profile.verificationStatus !== "verified" && (
+            <div className="notice">
+              Your profile is not public while verification is{" "}
+              {profile.verificationStatus.replaceAll("_", " ")}.
+            </div>
+          )}
+        <form
+          className="form-card psychologist-profile-editor"
+          onSubmit={(event) => void saveProfile(event)}
+        >
+          <label>
+            Display name
+            <input
+              name="displayName"
+              value={profile.displayName ?? ""}
+              onChange={(event) =>
+                setProfile((current) => ({
+                  ...current,
+                  displayName: event.target.value,
+                }))
+              }
+              minLength={2}
+              maxLength={120}
+              required
+            />
+          </label>
+          <label>
+            Professional title
+            <input value={profile.professionalTitle ?? ""} readOnly />
+          </label>
+          <label>
+            Specializations
+            <input value={profile.specializations?.join(", ") ?? ""} readOnly />
+          </label>
+          <label>
+            Languages
+            <input value={profile.languages?.join(", ") ?? ""} readOnly />
+          </label>
+          <label className="wizard-full">
+            Professional biography and reflections
+            <textarea
+              name="bio"
+              value={profile.bio ?? ""}
+              onChange={(event) =>
+                setProfile((current) => ({
+                  ...current,
+                  bio: event.target.value,
+                }))
+              }
+              maxLength={4000}
+              rows={8}
+              placeholder="Share your professional approach, areas of focus, or a brief encouraging reflection. Avoid identifiable patient stories."
+            />
+          </label>
+          <p className="form-help">
+            Keep this public bio professional and general. Do not include
+            patient stories, identifying details, or clinical advice directed at
+            a specific person.
+          </p>
+          <button className="button" type="submit" disabled={saving}>
+            {saving ? "Saving…" : "Save public profile"}
+          </button>
+          {status && (
+            <p className="form-status" role="status">
+              {status}
+            </p>
+          )}
+        </form>
+      </main>
+      <PublicFooter />
+    </div>
   );
 }
 
@@ -1413,106 +2220,831 @@ function ContentBlocks({ page }: { page: string }) {
 }
 
 function PsychologistsPage() {
+  const [search, setSearch] = useState("");
+  const deferredSearch = useDeferredValue(search);
+  const [filters, setFilters] = useState({
+    specialty: "",
+    language: "",
+    country: "",
+    minExperience: "",
+    sessionType: "",
+    maxPrice: "",
+    availability: "",
+    faithCompatibility: "",
+    sort: "relevance",
+  });
+  const [page, setPage] = useState(1);
+  const [results, setResults] = useState<DirectoryProfile[]>([]);
+  const [pages, setPages] = useState(0);
+  const [total, setTotal] = useState(0);
+  const [retry, setRetry] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      setLoading(true);
+      const body = {
+        search: deferredSearch,
+        ...(filters.specialty ? { specialty: filters.specialty } : {}),
+        ...(filters.language ? { language: filters.language } : {}),
+        ...(filters.country ? { country: filters.country } : {}),
+        ...(filters.minExperience
+          ? { minExperience: Number(filters.minExperience) }
+          : {}),
+        ...(filters.sessionType ? { sessionType: filters.sessionType } : {}),
+        ...(filters.maxPrice ? { maxPrice: Number(filters.maxPrice) } : {}),
+        ...(filters.availability ? { availability: filters.availability } : {}),
+        ...(filters.faithCompatibility
+          ? { faithCompatibility: filters.faithCompatibility }
+          : {}),
+        sort: filters.sort,
+        page,
+        limit: 12,
+      };
+      fetch(`${apiBase}/api/psychologists/discovery`, {
+        method: "POST",
+        credentials: "omit",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      })
+        .then(async (response) => {
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok)
+            throw new Error(
+              data.message ?? "We could not load psychologist profiles.",
+            );
+          setResults(data.psychologists ?? []);
+          setPages(data.pagination?.pages ?? 0);
+          setTotal(data.pagination?.total ?? 0);
+          setError("");
+        })
+        .catch((reason: unknown) => {
+          if (!controller.signal.aborted)
+            setError(
+              reason instanceof Error
+                ? reason.message
+                : "We could not load psychologist profiles.",
+            );
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setLoading(false);
+        });
+    }, 250);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [deferredSearch, filters, page, retry]);
+
+  function updateFilter(name: keyof typeof filters, value: string) {
+    setFilters((current) => ({ ...current, [name]: value }));
+    setPage(1);
+  }
+
   return (
-    <section className="page-content">
-      <div className="notice">
-        <ShieldCheck size={20} />
-        <span>
-          <strong>Development preview:</strong> The profiles below are mock
-          profile data for interface testing only. They are not real
-          professionals and cannot be booked.
-        </span>
+    <section className="page-content directory-content">
+      <p className="directory-intro">
+        Browse professional profiles that have completed PERSPECTIVES
+        verification. Faith compatibility is optional and you decide whether it
+        belongs in your care.
+      </p>
+      <form
+        className="directory-search"
+        role="search"
+        onSubmit={(event) => event.preventDefault()}
+      >
+        <label className="directory-query">
+          <span>Search psychologists</span>
+          <span className="directory-query-control">
+            <Search size={19} aria-hidden="true" />
+            <input
+              type="search"
+              aria-label="Search psychologists"
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value);
+                setPage(1);
+              }}
+              placeholder="Name, specialty, or area of support"
+            />
+          </span>
+        </label>
+        <label>
+          Specialty
+          <input
+            value={filters.specialty}
+            onChange={(event) => updateFilter("specialty", event.target.value)}
+            placeholder="e.g. grief"
+          />
+        </label>
+        <label>
+          Language
+          <input
+            value={filters.language}
+            onChange={(event) => updateFilter("language", event.target.value)}
+            placeholder="e.g. English"
+          />
+        </label>
+        <label>
+          Country
+          <input
+            value={filters.country}
+            maxLength={2}
+            onChange={(event) =>
+              updateFilter("country", event.target.value.toUpperCase())
+            }
+            placeholder="US"
+          />
+        </label>
+        <label>
+          Minimum experience
+          <input
+            type="number"
+            min="0"
+            max="100"
+            value={filters.minExperience}
+            onChange={(event) =>
+              updateFilter("minExperience", event.target.value)
+            }
+            placeholder="Any"
+          />
+        </label>
+        <label>
+          Session type
+          <select
+            value={filters.sessionType}
+            onChange={(event) =>
+              updateFilter("sessionType", event.target.value)
+            }
+          >
+            <option value="">Any session type</option>
+            <option>Telehealth</option>
+            <option>In person</option>
+            <option>Phone</option>
+          </select>
+        </label>
+        <label>
+          Maximum price
+          <input
+            type="number"
+            min="0"
+            value={filters.maxPrice}
+            onChange={(event) => updateFilter("maxPrice", event.target.value)}
+            placeholder="Any price"
+          />
+        </label>
+        <label>
+          Availability
+          <input
+            value={filters.availability}
+            onChange={(event) =>
+              updateFilter("availability", event.target.value)
+            }
+            placeholder="e.g. weekday evenings"
+          />
+        </label>
+        <label>
+          Faith compatibility
+          <select
+            value={filters.faithCompatibility}
+            onChange={(event) =>
+              updateFilter("faithCompatibility", event.target.value)
+            }
+          >
+            <option value="">Any preference</option>
+            <option value="open-to-discussion">Open to discussing faith</option>
+            <option value="patient-led">Patient-led faith integration</option>
+            <option value="faith-integrated">Faith-integrated approach</option>
+          </select>
+        </label>
+        <label>
+          Sort by
+          <select
+            value={filters.sort}
+            onChange={(event) => updateFilter("sort", event.target.value)}
+          >
+            <option value="relevance">Recommended</option>
+            <option value="experience_desc">Most experience</option>
+            <option value="price_asc">Price: low to high</option>
+            <option value="price_desc">Price: high to low</option>
+            <option value="newest">Recently added</option>
+          </select>
+        </label>
+      </form>
+      <div className="directory-results-heading">
+        <h2>
+          <SlidersHorizontal size={19} aria-hidden="true" /> Psychologists
+        </h2>
+        <p aria-live="polite">
+          {loading
+            ? "Searching profiles…"
+            : `${total} ${total === 1 ? "profile" : "profiles"} found`}
+        </p>
       </div>
-      <div className="page-grid">
-        {["Sample profile A", "Sample profile B", "Sample profile C"].map(
-          (name, index) => (
-            <article className="content-card" key={name}>
-              <div
-                className="profile-avatar"
-                style={{ background: ["#38BDF8", "#8B5CF6", "#14B8A6"][index] }}
-              >
-                P{index + 1}
-              </div>
-              <p className="eyebrow">Mock profile data</p>
-              <h2>{name}</h2>
-              <p>
-                Specialization and availability will appear here after
-                professional verification.
-              </p>
-              <span className="verified">
-                <ShieldCheck size={14} /> Development only
-              </span>
-            </article>
-          ),
-        )}
+      {error && (
+        <div className="notice notice-coral" role="alert">
+          <span>{error}</span>
+          <button
+            className="text-link"
+            onClick={() => setRetry((current) => current + 1)}
+          >
+            Try again
+          </button>
+        </div>
+      )}
+      {loading && (
+        <p className="directory-feedback" role="status">
+          Loading verified profiles…
+        </p>
+      )}
+      {!loading && !error && results.length === 0 && (
+        <div className="content-card directory-empty">
+          <Search size={24} />
+          <h2>
+            {total === 0
+              ? "No verified psychologists are listed yet"
+              : "No matching profiles yet"}
+          </h2>
+          <p>
+            {total === 0
+              ? "Psychologist registrations stay private while credentials are under review. Once an administrator approves an application, that professional profile will appear here automatically."
+              : "This directory only shows psychologists whose credentials have completed administrator review. A recently submitted application stays private while it is pending. You can try a broader search or remove filters."}
+          </p>
+          {total === 0 && (
+            <Link
+              className="button button-secondary"
+              to="/join-as-psychologist"
+            >
+              Join as a psychologist <ArrowRight size={16} />
+            </Link>
+          )}
+          <button
+            className="text-link"
+            onClick={() => {
+              if (total === 0) {
+                setRetry((current) => current + 1);
+              } else {
+                setSearch("");
+                setFilters({
+                  specialty: "",
+                  language: "",
+                  country: "",
+                  minExperience: "",
+                  sessionType: "",
+                  maxPrice: "",
+                  availability: "",
+                  faithCompatibility: "",
+                  sort: "relevance",
+                });
+                setPage(1);
+              }
+            }}
+          >
+            {total === 0 ? "Check again" : "Clear all filters"}
+          </button>
+        </div>
+      )}
+      {!loading && results.length > 0 && (
+        <div className="directory-grid">
+          {results.map((profile) => (
+            <DirectoryCard key={profile.id} profile={profile} />
+          ))}
+        </div>
+      )}
+      {pages > 1 && (
+        <nav className="directory-pagination" aria-label="Directory pages">
+          <button
+            className="button button-secondary"
+            disabled={page <= 1 || loading}
+            onClick={() => setPage((current) => current - 1)}
+          >
+            Previous
+          </button>
+          <span aria-live="polite">
+            Page {page} of {pages}
+          </span>
+          <button
+            className="button button-secondary"
+            disabled={page >= pages || loading}
+            onClick={() => setPage((current) => current + 1)}
+          >
+            Next
+          </button>
+        </nav>
+      )}
+      <div className="notice directory-safety">
+        <HeartHandshake size={19} />
+        <span>
+          PERSPECTIVES is not an emergency service. If you or someone else is in
+          immediate danger, contact your local emergency service or crisis
+          service.
+        </span>
       </div>
     </section>
   );
 }
 
-function PreviewForm({ page }: { page: string }) {
-  const psychologist = page === "join-as-psychologist";
+type DirectoryProfile = {
+  id: string;
+  name: string;
+  profileImage?: string;
+  professionalTitle: string;
+  verificationStatus: "verified";
+  specializations?: string[];
+  yearsOfExperience?: number;
+  languages?: string[];
+  sessionTypes?: string[];
+  pricing?: { currency: string; amount: number; interval: string };
+  availability?: string[];
+  faithCompatibility?: string;
+  country?: string;
+  bio?: string;
+  qualifications?: Array<{
+    qualification?: string;
+    institution?: string;
+    degree?: string;
+  }>;
+};
+
+function DirectoryCard({
+  profile,
+  showLink = true,
+}: {
+  profile: DirectoryProfile;
+  showLink?: boolean;
+}) {
+  const initials = profile.name
+    .split(/\s+/)
+    .map((part) => part[0])
+    .slice(0, 2)
+    .join("");
   return (
-    <section className="form-card">
-      <div className="notice">
-        <Sparkles size={18} />
-        <span>Development preview only. Nothing is submitted.</span>
-      </div>
-      <form onSubmit={(event) => event.preventDefault()}>
-        <div className="form-grid">
-          {psychologist ? (
-            <label>
-              Name
-              <input required name="name" />
-            </label>
-          ) : page === "register" ? (
-            <>
-              <label>
-                First name
-                <input required name="firstName" />
-              </label>
-              <label>
-                Last name
-                <input required name="lastName" />
-              </label>
-            </>
-          ) : null}
-          <label>
-            Email
-            <input required type="email" name="email" />
-          </label>
-          <label>
-            Password
-            <input required type="password" name="password" />
-          </label>
-          {psychologist && (
-            <>
-              <label>
-                Professional title
-                <input name="title" />
-              </label>
-              <label>
-                Country
-                <input name="country" placeholder="US" />
-              </label>
-            </>
-          )}
-        </div>
-        {page === "register" && (
-          <label className="check-row">
-            <input type="checkbox" required /> I agree to the development terms
-            and privacy notice.
-          </label>
+    <article className="directory-card">
+      <div className="directory-card-head">
+        {profile.profileImage ? (
+          <img
+            className="directory-avatar"
+            src={profile.profileImage}
+            alt={`Portrait of ${profile.name}`}
+            width={58}
+            height={58}
+            loading="lazy"
+            referrerPolicy="no-referrer"
+          />
+        ) : (
+          <span
+            className="directory-avatar directory-avatar-placeholder"
+            aria-hidden="true"
+          >
+            {initials}
+          </span>
         )}
-        <button className="button" type="submit">
-          {psychologist
-            ? "Preview professional profile"
-            : page === "login"
-              ? "Continue to sign in"
-              : "Preview registration"}
-          <ArrowRight size={17} />
-        </button>
-      </form>
+        <div className="directory-name">
+          <h3>{profile.name}</h3>
+          <p>{profile.professionalTitle}</p>
+        </div>
+        <span className="verified directory-verified">
+          <ShieldCheck size={15} /> Verified professional
+        </span>
+      </div>
+      <p className="directory-specialties">
+        {profile.specializations?.join(" · ") || "Specializations not listed"}
+      </p>
+      <div className="directory-facts">
+        <span>{profile.yearsOfExperience ?? "—"} years’ experience</span>
+        <span>{profile.languages?.join(", ") || "Languages not listed"}</span>
+        <span>
+          {profile.sessionTypes?.join(" · ") || "Session type not listed"}
+        </span>
+        <span>
+          {profile.availability?.join(" · ") || "Availability on request"}
+        </span>
+      </div>
+      <div className="directory-card-footer">
+        <strong>
+          {profile.pricing
+            ? `${profile.pricing.currency} ${profile.pricing.amount} / ${profile.pricing.interval}`
+            : "Contact for pricing"}
+        </strong>
+        {showLink && (
+          <Link
+            className="button"
+            to={`/psychologists/${encodeURIComponent(profile.id)}`}
+          >
+            View profile <ArrowRight size={16} />
+          </Link>
+        )}
+      </div>
+    </article>
+  );
+}
+
+function PsychologistProfilePage() {
+  const navigate = useNavigate();
+  const { id = "" } = useParams();
+  const [profile, setProfile] = useState<DirectoryProfile | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [requestIntroduction, setRequestIntroduction] = useState("");
+  const [requestMessage, setRequestMessage] = useState("");
+  const [requestSending, setRequestSending] = useState(false);
+  const [requestStatus, setRequestStatus] = useState<
+    "pending" | "accepted" | "declined" | "cancelled" | ""
+  >("");
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(`${apiBase}/api/psychologists/${encodeURIComponent(id)}`, {
+      credentials: "omit",
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok)
+          throw new Error(
+            response.status === 404
+              ? "This verified profile is not available."
+              : (data.message ?? "Unable to load this profile."),
+          );
+        setProfile(data.psychologist);
+      })
+      .catch((reason: unknown) => {
+        if (!controller.signal.aborted)
+          setError(
+            reason instanceof Error
+              ? reason.message
+              : "Unable to load this profile.",
+          );
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [id]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch(`${apiBase}/api/message-requests`, {
+      credentials: "include",
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const result = (await response.json().catch(() => ({}))) as {
+          requests?: PatientPsychologistRequest[];
+        };
+        const existing = result.requests?.find(
+          (item) => item.psychologistProfileId === id,
+        );
+        if (existing) setRequestStatus(existing.status);
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [id]);
+
+  async function sendMessageRequest() {
+    setRequestSending(true);
+    setRequestMessage("");
+    try {
+      const response = await fetch(
+        `${apiBase}/api/message-requests/${encodeURIComponent(id)}`,
+        {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ introduction: requestIntroduction }),
+        },
+      );
+      const result = (await response.json().catch(() => ({}))) as {
+        message?: string;
+        request?: {
+          status?: "pending" | "accepted" | "declined" | "cancelled";
+        };
+      };
+      if (response.status === 401) {
+        navigate("/login", { state: { returnTo: `/psychologists/${id}` } });
+        return;
+      }
+      if (!response.ok)
+        throw new Error(result.message ?? "Unable to send your request.");
+      setRequestIntroduction("");
+      setRequestStatus(result.request?.status ?? "pending");
+      setRequestMessage(result.message ?? "Your request has been sent.");
+    } catch (reason) {
+      setRequestMessage(
+        reason instanceof Error
+          ? reason.message
+          : "Unable to send your request.",
+      );
+    } finally {
+      setRequestSending(false);
+    }
+  }
+  return (
+    <div className="site-shell page-shell">
+      <PublicHeader />
+      <main className="page-main directory-detail-page">
+        <Link className="text-link" to="/psychologists">
+          ← Back to psychologists
+        </Link>
+        {loading && <p role="status">Loading verified profile…</p>}
+        {error && (
+          <div className="notice notice-coral" role="alert">
+            {error}
+          </div>
+        )}
+        {profile && (
+          <>
+            <section className="directory-profile-hero">
+              <DirectoryCard profile={profile} showLink={false} />
+              <div className="content-card">
+                <p className="eyebrow">Professional profile</p>
+                <h2>Care shaped around your needs.</h2>
+                <p>
+                  {profile.bio ||
+                    "This professional has not added a biography yet."}
+                </p>
+                <p>
+                  <strong>Faith compatibility:</strong>{" "}
+                  {profile.faithCompatibility ||
+                    "Discussed according to your preferences."}{" "}
+                  Faith is optional and does not replace professional
+                  mental-health care.
+                </p>
+                <h3>Qualifications</h3>
+                {profile.qualifications?.length ? (
+                  <ul className="profile-qualification-list">
+                    {profile.qualifications.map((item, index) => (
+                      <li key={`${item.degree ?? item.qualification}-${index}`}>
+                        <strong>{item.degree || item.qualification}</strong>
+                        {item.institution && <span>{item.institution}</span>}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p>
+                    Qualification details are not available on this profile.
+                  </p>
+                )}
+                <div className="message-request-composer">
+                  <h3>Add psychologist</h3>
+                  <p>
+                    Send a contact request with an optional introduction. If the
+                    psychologist accepts, a private conversation will open. Keep
+                    sensitive health details for that conversation.
+                  </p>
+                  <label>
+                    Optional introduction
+                    <textarea
+                      maxLength={500}
+                      value={requestIntroduction}
+                      onChange={(event) =>
+                        setRequestIntroduction(event.target.value)
+                      }
+                      placeholder="Hello, I would like to learn more about your approach…"
+                    />
+                  </label>
+                  {requestStatus === "accepted" ? (
+                    <Link className="button" to="/patient/messages">
+                      Message psychologist <ArrowRight size={16} />
+                    </Link>
+                  ) : requestStatus === "pending" ? (
+                    <button className="button button-secondary" disabled>
+                      Request sent · waiting for response
+                    </button>
+                  ) : (
+                    <button
+                      className="button"
+                      type="button"
+                      disabled={requestSending}
+                      onClick={() => void sendMessageRequest()}
+                    >
+                      {requestSending ? "Sending request…" : "Add psychologist"}
+                      <ArrowRight size={16} />
+                    </button>
+                  )}
+                  {requestMessage && (
+                    <p className="form-status" role="status">
+                      {requestMessage}
+                    </p>
+                  )}
+                </div>
+                <ProfileReportForm profileId={profile.id} />
+              </div>
+            </section>
+            <AppointmentBookingSection profile={profile} />
+          </>
+        )}
+      </main>
+      <PublicFooter />
+    </div>
+  );
+}
+
+type AvailableTime = {
+  id: string;
+  startTime: string;
+  endTime: string;
+  timezone: string;
+  sessionTypes: string[];
+  status?: string;
+};
+
+function localDateTime(value: string, timezone: string) {
+  return new Intl.DateTimeFormat(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: timezone,
+  }).format(new Date(value));
+}
+
+function zonedDateTimeToUtc(value: string, timezone: string): Date {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value);
+  if (!match) throw new Error("Enter a valid local date and time.");
+  const parts = match.slice(1).map(Number);
+  const [year, month, day, hour, minute] = parts;
+  const target = Date.UTC(year, month - 1, day, hour, minute);
+  let guess = target;
+  const formatter = new Intl.DateTimeFormat("en-US", {
+    timeZone: timezone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const rendered = Object.fromEntries(
+      formatter
+        .formatToParts(new Date(guess))
+        .map((part) => [part.type, Number(part.value)]),
+    );
+    const represented = Date.UTC(
+      rendered.year,
+      rendered.month - 1,
+      rendered.day,
+      rendered.hour,
+      rendered.minute,
+    );
+    const delta = target - represented;
+    if (delta === 0) return new Date(guess);
+    guess += delta;
+  }
+  throw new Error(
+    "That local time does not exist in the selected timezone. Choose another time.",
+  );
+}
+
+function AppointmentBookingSection({ profile }: { profile: DirectoryProfile }) {
+  const [availability, setAvailability] = useState<AvailableTime[]>([]);
+  const [selectedId, setSelectedId] = useState("");
+  const [sessionType, setSessionType] = useState("");
+  const [message, setMessage] = useState("");
+  const [loading, setLoading] = useState(true);
+  const selected = availability.find((slot) => slot.id === selectedId);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(
+      `${apiBase}/api/psychologists/${encodeURIComponent(profile.id)}/availability`,
+      {
+        credentials: "omit",
+        signal: controller.signal,
+      },
+    )
+      .then(async (response) => {
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok)
+          throw new Error(data.message ?? "Unable to load available times.");
+        setAvailability(data.availability ?? []);
+      })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted)
+          setMessage(
+            error instanceof Error
+              ? error.message
+              : "Unable to load available times.",
+          );
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [profile.id]);
+
+  async function bookAppointment() {
+    if (!selected || !sessionType) return;
+    setMessage("Requesting your appointment…");
+    try {
+      const response = await fetch(`${apiBase}/api/patient/appointments`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          psychologistProfileId: profile.id,
+          availabilityId: selected.id,
+          sessionType,
+        }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok)
+        throw new Error(
+          response.status === 401
+            ? "Please sign in as a patient to request an appointment."
+            : (result.message ?? "We could not request this appointment."),
+        );
+      setMessage(
+        "Appointment requested. You can review it in your patient appointments.",
+      );
+      setAvailability((current) =>
+        current.filter((slot) => slot.id !== selected.id),
+      );
+      setSelectedId("");
+      setSessionType("");
+    } catch (error) {
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : "We could not request this appointment.",
+      );
+    }
+  }
+
+  return (
+    <section
+      className="form-card appointment-booking"
+      aria-labelledby="booking-title"
+    >
+      <p className="eyebrow">Appointment availability</p>
+      <h2 id="booking-title">Choose a time to request</h2>
+      <p>
+        Times are shown in the psychologist’s selected timezone. Your request is
+        not confirmed until the psychologist responds.
+      </p>
+      {loading && <p role="status">Loading available times…</p>}
+      {!loading && availability.length === 0 && (
+        <p>
+          No appointment times are available right now. Please check again
+          later.
+        </p>
+      )}
+      {availability.length > 0 && (
+        <>
+          <div
+            className="appointment-slot-list"
+            role="group"
+            aria-label="Available appointment times"
+          >
+            {availability.map((slot) => (
+              <button
+                className="appointment-slot"
+                type="button"
+                key={slot.id}
+                aria-pressed={selectedId === slot.id}
+                onClick={() => {
+                  setSelectedId(slot.id);
+                  setSessionType(slot.sessionTypes[0] ?? "");
+                }}
+              >
+                <span>{localDateTime(slot.startTime, slot.timezone)}</span>
+                <small>{slot.timezone}</small>
+              </button>
+            ))}
+          </div>
+          {selected && (
+            <div className="appointment-action-row">
+              <label>
+                Session type
+                <select
+                  value={sessionType}
+                  onChange={(event) => setSessionType(event.target.value)}
+                >
+                  {selected.sessionTypes.map((type) => (
+                    <option key={type} value={type}>
+                      {type}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                className="button"
+                type="button"
+                onClick={() => void bookAppointment()}
+              >
+                Request appointment <ArrowRight size={16} />
+              </button>
+            </div>
+          )}
+        </>
+      )}
+      {message && (
+        <p className="form-status" role="status">
+          {message}
+        </p>
+      )}
     </section>
   );
 }
@@ -1530,15 +3062,229 @@ const intakeFields = [
   ["additionalInformation", "Anything else you would like to share"],
 ] as const;
 
+const intakePromptOptions: Record<(typeof intakeFields)[number][0], string[]> =
+  {
+    mainReason: [
+      "I would like support with…",
+      "Something has changed recently, and I want help making sense of it…",
+      "I am not sure where to begin, but I would like someone to listen…",
+    ],
+    currentConcerns: [
+      "A concern taking up a lot of my attention is…",
+      "A situation I would like help thinking through is…",
+      "Something I would like to feel more prepared for is…",
+    ],
+    emotionalChallenges: [
+      "Lately, I have been feeling…",
+      "It has been difficult to manage…",
+      "I have noticed a change in my mood or energy around…",
+    ],
+    relationshipChallenges: [
+      "I would like help with communication around…",
+      "A relationship or boundary I am thinking about is…",
+      "I want support navigating a change in…",
+    ],
+    workSchoolChallenges: [
+      "Work or school has felt challenging because…",
+      "I would like help balancing…",
+      "A recent change in my work or studies is…",
+    ],
+    griefLoss: [
+      "I am adjusting to a loss or change involving…",
+      "I would like space to talk about someone or something I miss…",
+      "Grief has affected my day-to-day life by…",
+    ],
+    faithRelatedConcerns: [
+      "A question about faith or spirituality I am carrying is…",
+      "I would like faith to be part of support in this way…",
+      "I prefer to keep faith separate from professional support for now…",
+    ],
+    previousProfessionalSupport: [
+      "I have not worked with a professional before…",
+      "I am currently receiving professional support…",
+      "I have received professional support in the past…",
+      "I would prefer to discuss this privately later…",
+    ],
+    preferredSupportApproach: [
+      "It helps me when someone listens before offering ideas…",
+      "I would appreciate practical tools I can try between conversations…",
+      "I prefer to work together on clear goals…",
+      "I would like faith or Scripture discussed only when I invite it…",
+    ],
+    additionalInformation: [
+      "Something that helps me feel comfortable in a conversation is…",
+      "A question I would like to ask a professional is…",
+      "There is nothing else I would like to share right now…",
+    ],
+  };
+
+function addIntakePrompt(select: HTMLSelectElement) {
+  const prompt = select.value;
+  const textarea = select.parentElement?.querySelector("textarea");
+  if (prompt && textarea) {
+    textarea.value = textarea.value.trim()
+      ? `${textarea.value.trim()}\n${prompt}`
+      : prompt;
+  }
+  select.value = "";
+}
+
 function PatientNav() {
   return (
     <nav className="patient-nav" aria-label="Patient navigation">
-      <Link to="/patient/dashboard">Dashboard</Link>
-      <Link to="/patient/profile">Profile</Link>
-      <Link to="/patient/onboarding">Onboarding</Link>
-      <Link to="/patient/intake">Intake</Link>
-      <Link to="/patient/settings">Settings</Link>
+      <NavLink to="/patient/dashboard">Dashboard</NavLink>
+      <NavLink to="/psychologists">Find a psychologist</NavLink>
+      <NavLink to="/patient/connections">My psychologists</NavLink>
+      <NavLink to="/patient/appointments">Appointments</NavLink>
+      <NavLink to="/patient/payments">Payments</NavLink>
+      <NavLink to="/patient/messages">Messages</NavLink>
+      <NavLink to="/patient/profile">Profile</NavLink>
+      <NavLink to="/patient/onboarding">Onboarding</NavLink>
+      <NavLink to="/patient/intake">Intake</NavLink>
+      <NavLink to="/patient/settings">Settings</NavLink>
     </nav>
+  );
+}
+
+type PatientPsychologistRequest = {
+  id: string;
+  psychologistProfileId?: string;
+  psychologistName?: string;
+  professionalTitle?: string;
+  profileImage?: string;
+  status: "pending" | "accepted" | "declined" | "cancelled";
+  createdAt?: string;
+  conversationId?: string;
+};
+
+function PatientConnectionsPage() {
+  const [requests, setRequests] = useState<PatientPsychologistRequest[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch(`${apiBase}/api/message-requests`, {
+      credentials: "include",
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        const result = (await response.json().catch(() => ({}))) as {
+          requests?: PatientPsychologistRequest[];
+          message?: string;
+        };
+        if (!response.ok)
+          throw new Error(
+            result.message ?? "Unable to load your psychologists.",
+          );
+        setRequests(result.requests ?? []);
+      })
+      .catch((reason: unknown) => {
+        if (!controller.signal.aborted)
+          setError(
+            reason instanceof Error
+              ? reason.message
+              : "Unable to load your psychologists.",
+          );
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, []);
+
+  return (
+    <PatientShell>
+      <section className="page-hero">
+        <p className="eyebrow">Your care connections</p>
+        <h1>My psychologists.</h1>
+        <p>
+          Request a connection with a verified psychologist. Private messaging
+          becomes available after they accept.
+        </p>
+        <Link className="button" to="/psychologists">
+          Find a psychologist <ArrowRight size={16} />
+        </Link>
+      </section>
+      {error && (
+        <div className="notice notice-coral" role="alert">
+          {error}
+        </div>
+      )}
+      {loading && <p role="status">Loading your requests…</p>}
+      {!loading && !error && requests.length === 0 && (
+        <section className="content-card directory-empty">
+          <h2>Your connections will appear here</h2>
+          <p>
+            Browse verified profiles and choose “Add psychologist” to send a
+            private contact request. You can message after the psychologist
+            accepts.
+          </p>
+          <Link className="button" to="/psychologists">
+            Browse psychologists <ArrowRight size={16} />
+          </Link>
+        </section>
+      )}
+      <section
+        className="patient-connections-list"
+        aria-label="Psychologist requests"
+      >
+        {requests.map((item) => (
+          <article
+            className="content-card patient-connection-card"
+            key={item.id}
+          >
+            {item.profileImage ? (
+              <img
+                className="directory-avatar"
+                src={item.profileImage}
+                alt=""
+                width={58}
+                height={58}
+                loading="lazy"
+              />
+            ) : (
+              <span
+                className="directory-avatar directory-avatar-placeholder"
+                aria-hidden="true"
+              >
+                {(item.psychologistName ?? "P")
+                  .split(/\s+/)
+                  .map((part) => part[0])
+                  .slice(0, 2)
+                  .join("")}
+              </span>
+            )}
+            <div className="patient-connection-copy">
+              <p className="eyebrow">{item.status.replaceAll("_", " ")}</p>
+              <h2>{item.psychologistName ?? "Verified psychologist"}</h2>
+              <p>{item.professionalTitle ?? "Professional profile"}</p>
+              <p>
+                {item.status === "pending"
+                  ? "Your request is waiting for a response. Messaging will open if they accept."
+                  : item.status === "accepted"
+                    ? "Your request was accepted. You can now start a private conversation."
+                    : item.status === "declined"
+                      ? "This request was declined. You can choose another verified psychologist."
+                      : "This request is no longer active."}
+              </p>
+            </div>
+            {item.status === "accepted" ? (
+              <Link className="button" to="/patient/messages">
+                Message psychologist <ArrowRight size={16} />
+              </Link>
+            ) : item.psychologistProfileId ? (
+              <Link
+                className="button button-secondary"
+                to={`/psychologists/${encodeURIComponent(item.psychologistProfileId)}`}
+              >
+                View profile
+              </Link>
+            ) : null}
+          </article>
+        ))}
+      </section>
+    </PatientShell>
   );
 }
 
@@ -1568,14 +3314,26 @@ function PatientPage({ page }: { page: string }) {
         </section>
         <section className="dashboard-grid">
           <article className="content-card">
-            <p className="eyebrow">Next step</p>
-            <h2>Complete your intake</h2>
+            <p className="eyebrow">Your next step</p>
+            <h2>Explore verified psychologists</h2>
             <p>
-              This is a non-diagnostic way to share what you want a professional
-              to know.
+              Compare professional qualifications, specialties, languages,
+              session preferences and faith compatibility. Your intake is not
+              shared with the directory.
+            </p>
+            <Link className="button" to="/psychologists">
+              Find a psychologist <ArrowRight size={17} />
+            </Link>
+          </article>
+          <article className="content-card">
+            <p className="eyebrow">Next step</p>
+            <h2>Prepare for a first conversation</h2>
+            <p>
+              Your intake is saved privately. Review your preferences or explore
+              verified professionals when you are ready.
             </p>
             <Link className="button" to="/patient/intake">
-              Complete intake <ArrowRight size={17} />
+              Review my profile <ArrowRight size={17} />
             </Link>
           </article>
           <article className="content-card">
@@ -1626,55 +3384,405 @@ function PatientPage({ page }: { page: string }) {
         <h1>{details.title}</h1>
         <p>{details.description}</p>
       </section>
-      <section className="form-card">
-        <form onSubmit={(event) => event.preventDefault()}>
-          <div className="form-grid">
-            <label>
-              Preferred name
-              <input name="preferredName" />
-            </label>
-            <label>
-              Country
-              <input name="country" placeholder="US" />
-            </label>
-            <label>
-              Language
-              <input name="language" placeholder="English" />
-            </label>
-            <label>
-              Timezone
-              <input name="timezone" placeholder="America/New_York" />
-            </label>
-            <label>
-              Communication preferences
-              <input
-                name="communicationPreferences"
-                placeholder="Email, messaging"
-              />
-            </label>
-            <label>
-              Session preferences
-              <input name="sessionPreferences" placeholder="Online sessions" />
-            </label>
-            <label>
-              Christian faith preferences
-              <input
-                name="faithPreferences"
-                placeholder="Optional to discuss"
-              />
-            </label>
-          </div>
-          <button className="button" type="submit">
-            Save development profile <Check size={17} />
-          </button>
-        </form>
-      </section>
+      <PatientProfileForm page={page} />
     </PatientShell>
   );
 }
 
+function PatientAccessGate({
+  children,
+  stage = "complete",
+}: {
+  children: ReactNode;
+  stage?: "onboarding" | "intake" | "complete";
+}) {
+  const navigate = useNavigate();
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void fetch(`${apiBase}/api/auth/me`, { credentials: "include" })
+      .then(async (authResponse) => {
+        const auth = (await authResponse.json().catch(() => ({}))) as {
+          user?: { role?: string };
+        };
+        if (!authResponse.ok || auth.user?.role !== "patient") {
+          navigate("/login", { replace: true });
+          return null;
+        }
+        const progressResponse = await fetch(
+          `${apiBase}/api/patient/progress`,
+          { credentials: "include" },
+        );
+        if (!progressResponse.ok)
+          throw new Error("We could not check your setup progress.");
+        return progressResponse.json() as Promise<{
+          onboardingComplete: boolean;
+          intakeComplete: boolean;
+        }>;
+      })
+      .then((progress) => {
+        if (!active || !progress) return;
+        if (!progress.onboardingComplete && stage !== "onboarding")
+          navigate("/patient/onboarding", { replace: true });
+        else if (progress.onboardingComplete && stage === "onboarding")
+          navigate(
+            progress.intakeComplete ? "/patient/dashboard" : "/patient/intake",
+            { replace: true },
+          );
+        else if (!progress.onboardingComplete && stage === "intake")
+          navigate("/patient/onboarding", { replace: true });
+        else if (
+          progress.onboardingComplete &&
+          !progress.intakeComplete &&
+          stage !== "intake"
+        )
+          navigate("/patient/intake", { replace: true });
+        else if (progress.intakeComplete && stage === "intake")
+          navigate("/patient/dashboard", { replace: true });
+        else setReady(true);
+      })
+      .catch(() => {
+        if (active) navigate("/login", { replace: true });
+      });
+    return () => {
+      active = false;
+    };
+  }, [navigate, stage]);
+  return ready ? (
+    <>{children}</>
+  ) : (
+    <main className="page-main">
+      <p role="status">Checking your patient setup…</p>
+    </main>
+  );
+}
+
+type PatientProfileFormValues = {
+  preferredName: string;
+  country: string;
+  language: string;
+  timezone: string;
+  communicationPreferences: string;
+  sessionPreferences: string;
+  faithPreference: string;
+  onboardingComplete: boolean;
+  profileImageUrl?: string;
+};
+
+const emptyPatientProfileForm: PatientProfileFormValues = {
+  preferredName: "",
+  country: "",
+  language: "",
+  timezone: "",
+  communicationPreferences: "",
+  sessionPreferences: "",
+  faithPreference: "",
+  onboardingComplete: false,
+};
+
+function PatientProfileForm({ page }: { page: string }) {
+  const navigate = useNavigate();
+  const [profile, setProfile] = useState(emptyPatientProfileForm);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [status, setStatus] = useState("");
+  const [photoBusy, setPhotoBusy] = useState(false);
+
+  const uploadPhoto = async (file?: File) => {
+    if (!file) return;
+    setPhotoBusy(true);
+    setError("");
+    setStatus("");
+    try {
+      const form = new FormData();
+      form.append("photo", file);
+      const response = await fetch(`${apiBase}/api/patient/profile/photo`, {
+        method: "POST",
+        credentials: "include",
+        body: form,
+      });
+      const result = (await response.json().catch(() => ({}))) as {
+        profileImageUrl?: string;
+        message?: string;
+      };
+      if (!response.ok || !result.profileImageUrl)
+        throw new Error(
+          result.message ?? "Profile photo could not be uploaded.",
+        );
+      setProfile((current) => ({
+        ...current,
+        profileImageUrl: `${result.profileImageUrl}?v=${Date.now()}`,
+      }));
+      setStatus("Profile photo updated.");
+    } catch (reason) {
+      setError(
+        reason instanceof Error
+          ? reason.message
+          : "Profile photo could not be uploaded.",
+      );
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
+  const removePhoto = async () => {
+    const response = await fetch(`${apiBase}/api/patient/profile/photo`, {
+      method: "DELETE",
+      credentials: "include",
+    });
+    if (!response.ok) {
+      setError("Profile photo could not be removed.");
+      return;
+    }
+    setProfile((current) => ({ ...current, profileImageUrl: undefined }));
+    setStatus("Profile photo removed.");
+  };
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const profileEndpoint =
+      page === "settings" ? "/api/patient/settings" : "/api/patient/profile";
+    void fetch(`${apiBase}${profileEndpoint}`, {
+      credentials: "include",
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        const result = (await response.json().catch(() => ({}))) as {
+          profile?: Partial<PatientProfileFormValues>;
+          message?: string;
+        };
+        if (!response.ok)
+          throw new Error(
+            response.status === 401
+              ? "Please sign in to manage your patient profile."
+              : (result.message ?? "We could not load your profile."),
+          );
+        setProfile({ ...emptyPatientProfileForm, ...result.profile });
+      })
+      .catch((reason: unknown) => {
+        if (!controller.signal.aborted)
+          setError(
+            reason instanceof Error
+              ? reason.message
+              : "We could not load your profile.",
+          );
+      })
+      .finally(() => !controller.signal.aborted && setLoading(false));
+    return () => controller.abort();
+  }, [page]);
+
+  const change = (field: keyof PatientProfileFormValues, value: string) =>
+    setProfile((current) => ({ ...current, [field]: value }));
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    setStatus("");
+    const onboarding = page === "onboarding";
+    const endpoint =
+      page === "settings"
+        ? "/api/patient/settings"
+        : onboarding
+          ? "/api/patient/onboarding/complete"
+          : "/api/patient/profile";
+    const profileFields = {
+      preferredName: profile.preferredName,
+      country: profile.country,
+      language: profile.language,
+      timezone: profile.timezone,
+      communicationPreferences: profile.communicationPreferences,
+      sessionPreferences: profile.sessionPreferences,
+      faithPreference: profile.faithPreference,
+    };
+    try {
+      const response = await fetch(`${apiBase}${endpoint}`, {
+        method: onboarding ? "POST" : "PUT",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...profileFields,
+          ...(onboarding ? { completeOnboarding: true } : {}),
+        }),
+      });
+      const result = (await response.json().catch(() => ({}))) as {
+        profile?: Partial<PatientProfileFormValues>;
+        message?: string;
+      };
+      if (!response.ok)
+        throw new Error(
+          response.status === 401
+            ? "Please sign in to save your patient profile."
+            : (result.message ?? "We could not save your profile."),
+        );
+      setProfile({ ...emptyPatientProfileForm, ...result.profile });
+      setStatus(
+        onboarding
+          ? "Your profile is saved and onboarding is complete."
+          : "Your profile and preferences have been saved.",
+      );
+      if (onboarding) navigate("/patient/intake");
+    } catch (reason) {
+      setError(
+        reason instanceof Error
+          ? reason.message
+          : "We could not save your profile.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <section className="form-card">
+      {loading && <p role="status">Loading your profile…</p>}
+      {error && (
+        <p className="form-status" role="alert">
+          {error}
+        </p>
+      )}
+      <form onSubmit={submit}>
+        <section className="patient-photo-field" aria-label="Profile photo">
+          {profile.profileImageUrl ? (
+            <img
+              src={`${apiBase}${profile.profileImageUrl}`}
+              alt="Your profile"
+            />
+          ) : (
+            <span aria-hidden="true">
+              <Users size={27} />
+            </span>
+          )}
+          <div>
+            <strong>Profile picture</strong>
+            <p>JPEG, PNG or WebP, up to 5 MB. Only you can view it.</p>
+            <label className="button button-secondary patient-photo-upload">
+              {photoBusy
+                ? "Uploading…"
+                : profile.profileImageUrl
+                  ? "Change photo"
+                  : "Upload photo"}
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                disabled={photoBusy}
+                onChange={(event) => {
+                  void uploadPhoto(event.target.files?.[0]);
+                  event.currentTarget.value = "";
+                }}
+              />
+            </label>
+            {profile.profileImageUrl && (
+              <button
+                className="text-link"
+                type="button"
+                onClick={() => void removePhoto()}
+              >
+                Remove photo
+              </button>
+            )}
+          </div>
+        </section>
+        <div className="form-grid">
+          <label>
+            Preferred name
+            <input
+              name="preferredName"
+              value={profile.preferredName}
+              onChange={(event) => change("preferredName", event.target.value)}
+              maxLength={80}
+            />
+          </label>
+          <label>
+            Country
+            <input
+              name="country"
+              value={profile.country}
+              onChange={(event) => change("country", event.target.value)}
+              placeholder="Country or region"
+              maxLength={100}
+            />
+          </label>
+          <label>
+            Language
+            <input
+              name="language"
+              value={profile.language}
+              onChange={(event) => change("language", event.target.value)}
+              placeholder="English"
+              maxLength={80}
+            />
+          </label>
+          <label>
+            Timezone
+            <input
+              name="timezone"
+              value={profile.timezone}
+              onChange={(event) => change("timezone", event.target.value)}
+              placeholder="Africa/Lagos"
+              maxLength={80}
+            />
+          </label>
+          <label>
+            Communication preferences
+            <input
+              name="communicationPreferences"
+              value={profile.communicationPreferences}
+              onChange={(event) =>
+                change("communicationPreferences", event.target.value)
+              }
+              placeholder="Secure messages"
+              maxLength={500}
+            />
+          </label>
+          <label>
+            Session preferences
+            <input
+              name="sessionPreferences"
+              value={profile.sessionPreferences}
+              onChange={(event) =>
+                change("sessionPreferences", event.target.value)
+              }
+              placeholder="Online sessions"
+              maxLength={500}
+            />
+          </label>
+          <label>
+            Christian faith preferences
+            <input
+              name="faithPreference"
+              value={profile.faithPreference}
+              onChange={(event) =>
+                change("faithPreference", event.target.value)
+              }
+              placeholder="Optional to discuss"
+              maxLength={500}
+            />
+          </label>
+        </div>
+        <button className="button" type="submit" disabled={saving || loading}>
+          {saving
+            ? "Saving…"
+            : page === "onboarding"
+              ? "Save and complete onboarding"
+              : "Save profile and preferences"}{" "}
+          <Check size={17} />
+        </button>
+        {status && (
+          <p className="form-status" role="status">
+            {status}
+          </p>
+        )}
+      </form>
+    </section>
+  );
+}
+
 function PatientIntakePage() {
+  const navigate = useNavigate();
   const [status, setStatus] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   return (
     <PatientShell>
       <section className="page-hero">
@@ -1698,48 +3806,70 @@ function PatientIntakePage() {
         <form
           onSubmit={async (event) => {
             event.preventDefault();
+            if (saving) return;
+            setSaving(true);
             setStatus("Saving securely…");
             const values = Object.fromEntries(
               new FormData(event.currentTarget),
             );
             try {
-              const response = await fetch(
-                `${import.meta.env.VITE_API_URL ?? "http://localhost:4000"}/api/patient/intake`,
-                {
-                  method: "POST",
-                  credentials: "include",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({
-                    ...values,
-                    consentVersion: "2026-01",
-                  }),
-                },
-              );
+              const response = await fetch(`${apiBase}/api/patient/intake`, {
+                method: "POST",
+                credentials: "include",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  ...values,
+                  consentVersion: "2026-01",
+                }),
+              });
               if (!response.ok) throw new Error("Unable to save intake");
               setStatus(
                 "Your intake was saved securely to your patient account.",
               );
+              navigate("/patient/dashboard", { replace: true });
             } catch {
               setStatus(
                 "We could not save your intake. Please sign in and try again.",
               );
+            } finally {
+              setSaving(false);
             }
           }}
         >
           <div className="form-grid intake-form">
             {intakeFields.map(([name, label]) => (
-              <label key={name}>
-                {label}
-                <textarea name={name} rows={3} maxLength={5000} />
-              </label>
+              <div className="intake-field" key={name}>
+                <label htmlFor={`intake-${name}`}>{label}</label>
+                <select
+                  id={`prompt-${name}`}
+                  aria-label={`Optional prompts for ${label}`}
+                  defaultValue=""
+                  onChange={(event) => addIntakePrompt(event.currentTarget)}
+                >
+                  <option value="">Choose an optional prompt</option>
+                  {intakePromptOptions[name].map((prompt) => (
+                    <option key={prompt} value={prompt}>
+                      {prompt}
+                    </option>
+                  ))}
+                </select>
+                <textarea
+                  id={`intake-${name}`}
+                  name={name}
+                  rows={3}
+                  maxLength={5000}
+                  placeholder="Write freely. This field is optional."
+                />
+              </div>
             ))}
           </div>
           <label className="check-row">
             <input type="checkbox" required /> I understand this information is
             voluntary and is not used to generate a diagnosis.
           </label>
-          <button className="button" type="submit">
-            Save intake securely <ShieldCheck size={17} />
+          <button className="button" type="submit" disabled={saving}>
+            {saving ? "Saving intake…" : "Save intake securely"}{" "}
+            <ShieldCheck size={17} />
           </button>
           {status && (
             <p className="form-status" role="status">
@@ -1752,49 +3882,1557 @@ function PatientIntakePage() {
   );
 }
 
+type AppointmentItem = {
+  id: string;
+  psychologistProfileId: string;
+  availabilityId: string;
+  startTime: string;
+  endTime: string;
+  timezone: string;
+  sessionType: string;
+  status: string;
+};
+
+function AppointmentMessageButton({
+  appointmentId,
+  role,
+}: {
+  appointmentId: string;
+  role: "patient" | "psychologist";
+}) {
+  const navigate = useNavigate();
+  const [status, setStatus] = useState("");
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="appointment-message-action">
+      <button
+        className="button-secondary"
+        type="button"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          setStatus("");
+          try {
+            const response = await fetch(`${apiBase}/api/conversations`, {
+              method: "POST",
+              credentials: "include",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ appointmentId }),
+            });
+            if (!response.ok)
+              throw new Error(
+                "Please sign in and confirm you can access this appointment.",
+              );
+            navigate(
+              role === "patient"
+                ? "/patient/messages"
+                : "/psychologist/messages",
+            );
+          } catch (error) {
+            setStatus(
+              error instanceof Error
+                ? error.message
+                : "Unable to open messaging.",
+            );
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        {busy ? "Opening…" : "Message care partner"}
+      </button>
+      {status && <span role="alert">{status}</span>}
+    </div>
+  );
+}
+
+function PatientAppointmentsPage() {
+  const [appointments, setAppointments] = useState<AppointmentItem[]>([]);
+  const [availability, setAvailability] = useState<AvailableTime[]>([]);
+  const [reschedulingId, setReschedulingId] = useState("");
+  const [message, setMessage] = useState("");
+  const [reload, setReload] = useState(0);
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(`${apiBase}/api/patient/appointments`, {
+      credentials: "include",
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok)
+          throw new Error(
+            response.status === 401
+              ? "Sign in as a patient to view your appointments."
+              : (data.message ?? "Unable to load appointments."),
+          );
+        setAppointments(data.appointments ?? []);
+        setMessage("");
+      })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted)
+          setMessage(
+            error instanceof Error
+              ? error.message
+              : "Unable to load appointments.",
+          );
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [reload]);
+
+  async function cancel(id: string) {
+    const response = await fetch(
+      `${apiBase}/api/patient/appointments/${encodeURIComponent(id)}/cancel`,
+      { method: "PATCH", credentials: "include" },
+    );
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      setMessage(data.message ?? "Unable to cancel this appointment.");
+      return;
+    }
+    setMessage("Appointment cancelled.");
+    setReload((value) => value + 1);
+  }
+  async function chooseReschedule(appointment: AppointmentItem) {
+    if (reschedulingId === appointment.id) {
+      setReschedulingId("");
+      setAvailability([]);
+      return;
+    }
+    setReschedulingId(appointment.id);
+    setMessage("");
+    const response = await fetch(
+      `${apiBase}/api/psychologists/${encodeURIComponent(appointment.psychologistProfileId)}/availability`,
+      { credentials: "omit" },
+    );
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      setMessage(data.message ?? "Unable to load available times.");
+      return;
+    }
+    setAvailability(data.availability ?? []);
+  }
+  async function reschedule(appointmentId: string, availabilityId: string) {
+    const response = await fetch(
+      `${apiBase}/api/patient/appointments/${encodeURIComponent(appointmentId)}/reschedule`,
+      {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ availabilityId }),
+      },
+    );
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      setMessage(data.message ?? "Unable to reschedule this appointment.");
+      return;
+    }
+    setMessage(
+      "Appointment rescheduled. Your psychologist will see the updated request.",
+    );
+    setReschedulingId("");
+    setAvailability([]);
+    setReload((value) => value + 1);
+  }
+  return (
+    <PatientShell>
+      <section className="page-hero">
+        <p className="eyebrow">Your care schedule</p>
+        <h1>Appointments, at your pace.</h1>
+        <p>
+          Requests remain pending until your psychologist confirms them. You can
+          manage or review your appointments here.
+        </p>
+      </section>
+      {loading && <p role="status">Loading your appointments…</p>}
+      {message && (
+        <div className="notice" role="status">
+          {message}
+        </div>
+      )}
+      {!loading && appointments.length === 0 && (
+        <section className="content-card">
+          <h2>No appointments yet</h2>
+          <p>
+            When you find a verified psychologist, their available times will be
+            shown on their profile.
+          </p>
+          <Link className="button" to="/psychologists">
+            Find a psychologist <ArrowRight size={16} />
+          </Link>
+        </section>
+      )}
+      <section className="appointment-list" aria-label="Appointment history">
+        {appointments.map((appointment) => (
+          <article
+            className="content-card appointment-card"
+            key={appointment.id}
+          >
+            <div>
+              <p className="eyebrow">
+                {appointment.status.replaceAll("_", " ")}
+              </p>
+              <h2>
+                {localDateTime(appointment.startTime, appointment.timezone)}
+              </h2>
+              <p>
+                {appointment.sessionType} · {appointment.timezone}
+              </p>
+            </div>
+            {["requested", "confirmed", "rescheduled"].includes(
+              appointment.status,
+            ) && (
+              <div className="appointment-actions">
+                <Link
+                  className="button button-secondary"
+                  to={`/patient/checkout/${encodeURIComponent(appointment.id)}`}
+                >
+                  Checkout
+                </Link>
+                <AppointmentMessageButton
+                  appointmentId={appointment.id}
+                  role="patient"
+                />
+                <button
+                  type="button"
+                  className="button-secondary"
+                  onClick={() => void chooseReschedule(appointment)}
+                >
+                  Choose a new time
+                </button>
+                <button
+                  type="button"
+                  className="button-secondary"
+                  onClick={() => void cancel(appointment.id)}
+                >
+                  Cancel
+                </button>
+              </div>
+            )}
+            {reschedulingId === appointment.id && (
+              <div
+                className="appointment-slot-list"
+                role="group"
+                aria-label="Choose a new appointment time"
+              >
+                {availability.length === 0 ? (
+                  <p>No alternative times are available.</p>
+                ) : (
+                  availability
+                    .filter((slot) => slot.id !== appointment.availabilityId)
+                    .map((slot) => (
+                      <button
+                        className="appointment-slot"
+                        type="button"
+                        key={slot.id}
+                        onClick={() => void reschedule(appointment.id, slot.id)}
+                      >
+                        <span>
+                          {localDateTime(slot.startTime, slot.timezone)}
+                        </span>
+                        <small>{slot.timezone}</small>
+                      </button>
+                    ))
+                )}
+              </div>
+            )}
+          </article>
+        ))}
+      </section>
+    </PatientShell>
+  );
+}
+
+function PsychologistSchedulingPage({
+  availabilityOnly = false,
+}: {
+  availabilityOnly?: boolean;
+}) {
+  const [appointments, setAppointments] = useState<AppointmentItem[]>([]);
+  const [availability, setAvailability] = useState<AvailableTime[]>([]);
+  const [message, setMessage] = useState("");
+  const [reschedulingId, setReschedulingId] = useState("");
+  const [reload, setReload] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [timezone, setTimezone] = useState(
+    Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+  );
+  useEffect(() => {
+    const controller = new AbortController();
+    Promise.all([
+      fetch(`${apiBase}/api/psychologist/appointments`, {
+        credentials: "include",
+        signal: controller.signal,
+      }),
+      fetch(`${apiBase}/api/psychologist/availability`, {
+        credentials: "include",
+        signal: controller.signal,
+      }),
+    ])
+      .then(async ([appointmentsResponse, availabilityResponse]) => {
+        const appointmentsData = await appointmentsResponse
+          .json()
+          .catch(() => ({}));
+        const availabilityData = await availabilityResponse
+          .json()
+          .catch(() => ({}));
+        if (!appointmentsResponse.ok || !availabilityResponse.ok)
+          throw new Error(
+            appointmentsData.message ??
+              availabilityData.message ??
+              (appointmentsResponse.status === 401 ||
+              availabilityResponse.status === 401
+                ? "Sign in as a psychologist to manage your schedule."
+                : "This account cannot manage a psychologist schedule. Check that you are signed in with your psychologist account."),
+          );
+        setAppointments(appointmentsData.appointments ?? []);
+        setAvailability(availabilityData.availability ?? []);
+        setMessage("");
+      })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted)
+          setMessage(
+            error instanceof Error
+              ? error.message
+              : "Unable to load your schedule.",
+          );
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [reload]);
+
+  async function createAvailability(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    const sessionTypes = String(form.get("sessionTypes"))
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean);
+    try {
+      const startTime = zonedDateTimeToUtc(
+        String(form.get("startTime")),
+        timezone,
+      );
+      const endTime = zonedDateTimeToUtc(String(form.get("endTime")), timezone);
+      const response = await fetch(`${apiBase}/api/psychologist/availability`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          startTime: startTime.toISOString(),
+          endTime: endTime.toISOString(),
+          timezone,
+          sessionTypes,
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setMessage(data.message ?? "Unable to save availability.");
+        return;
+      }
+      formElement.reset();
+      setMessage("Availability saved.");
+      setReload((value) => value + 1);
+    } catch (error) {
+      setMessage(
+        error instanceof Error ? error.message : "Unable to save availability.",
+      );
+    }
+  }
+  async function updateAvailability(
+    id: string,
+    status: "available" | "blocked",
+  ) {
+    const response = await fetch(
+      `${apiBase}/api/psychologist/availability/${encodeURIComponent(id)}`,
+      {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status }),
+      },
+    );
+    const data = await response.json().catch(() => ({}));
+    setMessage(
+      response.ok
+        ? `Time ${status === "blocked" ? "blocked" : "opened"}.`
+        : (data.message ?? "Unable to update this time."),
+    );
+    if (response.ok) setReload((value) => value + 1);
+  }
+  async function updateAppointment(id: string, status: string) {
+    const response = await fetch(
+      `${apiBase}/api/psychologist/appointments/${encodeURIComponent(id)}`,
+      {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status }),
+      },
+    );
+    const data = await response.json().catch(() => ({}));
+    setMessage(
+      response.ok
+        ? `Appointment marked ${status.replaceAll("_", " ")}.`
+        : (data.message ?? "Unable to update this appointment."),
+    );
+    if (response.ok) setReload((value) => value + 1);
+  }
+  async function rescheduleAppointment(
+    appointmentId: string,
+    availabilityId: string,
+  ) {
+    const response = await fetch(
+      `${apiBase}/api/psychologist/appointments/${encodeURIComponent(appointmentId)}/reschedule`,
+      {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ availabilityId }),
+      },
+    );
+    const data = await response.json().catch(() => ({}));
+    setMessage(
+      response.ok
+        ? "Appointment time updated."
+        : (data.message ?? "Unable to reschedule this appointment."),
+    );
+    if (response.ok) {
+      setReschedulingId("");
+      setReload((value) => value + 1);
+    }
+  }
+  return (
+    <div className="site-shell page-shell patient-shell">
+      <PublicHeader />
+      <main className="page-main">
+        <PsychologistNav />
+        <section className="page-hero">
+          <p className="eyebrow">Professional schedule</p>
+          <h1>
+            {availabilityOnly
+              ? "Manage your availability."
+              : "Your appointments."}
+          </h1>
+          <p>
+            Schedule times in your local timezone. Patient requests are held
+            against the slot to prevent double booking.
+          </p>
+        </section>
+        {message && (
+          <div className="notice" role="status">
+            {message}
+          </div>
+        )}
+        {availabilityOnly && (
+          <section className="form-card">
+            <h2>Add availability</h2>
+            <form
+              className="form-grid"
+              onSubmit={(event) => void createAvailability(event)}
+            >
+              <label>
+                Start date and time
+                <input required name="startTime" type="datetime-local" />
+              </label>
+              <label>
+                End date and time
+                <input required name="endTime" type="datetime-local" />
+              </label>
+              <label>
+                Timezone
+                <input
+                  required
+                  value={timezone}
+                  onChange={(event) => setTimezone(event.target.value)}
+                />
+              </label>
+              <label>
+                Session types (comma-separated)
+                <input
+                  required
+                  name="sessionTypes"
+                  placeholder="video, in-person"
+                />
+              </label>
+              <button className="button" type="submit">
+                Save availability <Check size={16} />
+              </button>
+            </form>
+          </section>
+        )}
+        {loading && <p role="status">Loading schedule…</p>}
+        {availabilityOnly && (
+          <section className="appointment-list" aria-label="Your availability">
+            <h2>Scheduled times</h2>
+            {availability.map((slot) => (
+              <article className="content-card appointment-card" key={slot.id}>
+                <div>
+                  <p className="eyebrow">{slot.status}</p>
+                  <h3>{localDateTime(slot.startTime, slot.timezone)}</h3>
+                  <p>
+                    {slot.sessionTypes.join(" · ")} · {slot.timezone}
+                  </p>
+                </div>
+                {slot.status !== "booked" && (
+                  <button
+                    type="button"
+                    className="button-secondary"
+                    onClick={() =>
+                      void updateAvailability(
+                        slot.id,
+                        slot.status === "blocked" ? "available" : "blocked",
+                      )
+                    }
+                  >
+                    {slot.status === "blocked"
+                      ? "Open this time"
+                      : "Block this time"}
+                  </button>
+                )}
+              </article>
+            ))}
+          </section>
+        )}
+        {!availabilityOnly && (
+          <section
+            className="appointment-list"
+            aria-label="Patient appointment requests"
+          >
+            {appointments.length === 0 && !loading && (
+              <p>No appointment requests yet.</p>
+            )}
+            {appointments.map((appointment) => (
+              <article
+                className="content-card appointment-card"
+                key={appointment.id}
+              >
+                <div>
+                  <p className="eyebrow">
+                    {appointment.status.replaceAll("_", " ")}
+                  </p>
+                  <h2>
+                    {localDateTime(appointment.startTime, appointment.timezone)}
+                  </h2>
+                  <p>
+                    {appointment.sessionType} · {appointment.timezone}
+                  </p>
+                </div>
+                {["requested", "rescheduled"].includes(appointment.status) && (
+                  <div className="appointment-actions">
+                    <button
+                      className="button"
+                      type="button"
+                      onClick={() =>
+                        void updateAppointment(appointment.id, "confirmed")
+                      }
+                    >
+                      Confirm
+                    </button>
+                    <button
+                      className="button-secondary"
+                      type="button"
+                      onClick={() =>
+                        void updateAppointment(appointment.id, "cancelled")
+                      }
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      className="button-secondary"
+                      type="button"
+                      onClick={() =>
+                        setReschedulingId(
+                          reschedulingId === appointment.id
+                            ? ""
+                            : appointment.id,
+                        )
+                      }
+                    >
+                      Choose new time
+                    </button>
+                  </div>
+                )}
+                {appointment.status === "confirmed" && (
+                  <div className="appointment-actions">
+                    <AppointmentMessageButton
+                      appointmentId={appointment.id}
+                      role="psychologist"
+                    />
+                    <button
+                      className="button-secondary"
+                      type="button"
+                      onClick={() =>
+                        void updateAppointment(appointment.id, "completed")
+                      }
+                    >
+                      Mark completed
+                    </button>
+                    <button
+                      className="button-secondary"
+                      type="button"
+                      onClick={() =>
+                        void updateAppointment(appointment.id, "no_show")
+                      }
+                    >
+                      Mark no-show
+                    </button>
+                    <button
+                      className="button-secondary"
+                      type="button"
+                      onClick={() =>
+                        void updateAppointment(appointment.id, "cancelled")
+                      }
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      className="button-secondary"
+                      type="button"
+                      onClick={() =>
+                        setReschedulingId(
+                          reschedulingId === appointment.id
+                            ? ""
+                            : appointment.id,
+                        )
+                      }
+                    >
+                      Choose new time
+                    </button>
+                  </div>
+                )}
+                {reschedulingId === appointment.id && (
+                  <div
+                    className="appointment-slot-list"
+                    role="group"
+                    aria-label="Choose a new appointment time"
+                  >
+                    {availability
+                      .filter(
+                        (slot) =>
+                          slot.status === "available" &&
+                          slot.id !== appointment.availabilityId &&
+                          slot.sessionTypes.includes(appointment.sessionType),
+                      )
+                      .map((slot) => (
+                        <button
+                          className="appointment-slot"
+                          type="button"
+                          key={slot.id}
+                          onClick={() =>
+                            void rescheduleAppointment(appointment.id, slot.id)
+                          }
+                        >
+                          <span>
+                            {localDateTime(slot.startTime, slot.timezone)}
+                          </span>
+                          <small>{slot.timezone}</small>
+                        </button>
+                      ))}
+                  </div>
+                )}
+              </article>
+            ))}
+          </section>
+        )}
+      </main>
+      <PublicFooter />
+    </div>
+  );
+}
+
+// API payload fields vary by admin screen; the boundary remains JSON-only.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AdminPayload = Record<string, any>;
+
+function useAdminData(path: string) {
+  const [data, setData] = useState<AdminPayload | null>(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [reload, setReload] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(`${apiBase}/api/admin${path}`, {
+      credentials: "include",
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok)
+          throw new Error(
+            response.status === 401 || response.status === 403
+              ? "Administrator access is required. Sign in with an authorized admin account."
+              : (body.message ?? "Unable to load this information."),
+          );
+        return body;
+      })
+      .then((body) => {
+        setData(body);
+        setError("");
+      })
+      .catch((reason: unknown) => {
+        if (!controller.signal.aborted)
+          setError(
+            reason instanceof Error
+              ? reason.message
+              : "Unable to load this information.",
+          );
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [path, reload]);
+  return {
+    data,
+    error,
+    loading,
+    refresh: () => {
+      setLoading(true);
+      setReload((value) => value + 1);
+    },
+  };
+}
+
+function AdminShell({ children }: { children: ReactNode }) {
+  return (
+    <div className="site-shell page-shell admin-shell">
+      <PublicHeader />
+      <main className="page-main">
+        <section className="page-hero admin-page-hero">
+          <p className="eyebrow">PERSPECTIVES · ADMIN</p>
+          <h1>Administration workspace</h1>
+          <p>
+            Manage platform operations, professional reviews and safety reports.
+          </p>
+        </section>
+        <nav
+          className="patient-nav admin-nav"
+          aria-label="Administrator navigation"
+        >
+          <NavLink to="/admin/dashboard">
+            <LayoutDashboard size={16} /> Dashboard
+          </NavLink>
+          <NavLink to="/admin/patients">
+            <Users size={16} /> Patients
+          </NavLink>
+          <NavLink to="/admin/psychologists">
+            <Users size={16} /> Psychologists
+          </NavLink>
+          <NavLink to="/admin/verification">
+            <ClipboardCheck size={16} /> Verification queue
+          </NavLink>
+          <NavLink to="/admin/appointments">
+            <ClipboardCheck size={16} /> Appointments
+          </NavLink>
+          <NavLink to="/admin/payments">
+            <ClipboardCheck size={16} /> Payments
+          </NavLink>
+          <NavLink to="/admin/reports">
+            <ShieldCheck size={16} /> Reports
+          </NavLink>
+          <NavLink to="/admin/audit-logs">
+            <ScrollText size={16} /> Audit logs
+          </NavLink>
+          <NavLink to="/admin/crisis-resources">
+            <HeartHandshake size={16} /> Crisis resources
+          </NavLink>
+          <NavLink to="/admin/resources">
+            <BookOpen size={16} /> Christian resources
+          </NavLink>
+          <NavLink to="/admin/settings">
+            <SlidersHorizontal size={16} /> Settings
+          </NavLink>
+        </nav>
+        {children}
+      </main>
+      <PublicFooter />
+    </div>
+  );
+}
+
+function AdminPage({
+  page,
+}: {
+  page:
+    "dashboard" | "psychologists" | "verification" | "detail" | "audit-logs";
+}) {
+  const { applicationId = "" } = useParams();
+  const path =
+    page === "detail"
+      ? `/verification/${encodeURIComponent(applicationId)}`
+      : page === "dashboard"
+        ? "/dashboard/summary"
+        : page === "audit-logs"
+          ? "/audit-logs"
+          : `/${page}`;
+  const { data, error, loading, refresh } = useAdminData(path);
+  const [actionStatus, setActionStatus] = useState("");
+  const [decisionError, setDecisionError] = useState("");
+  const title =
+    page === "dashboard"
+      ? "Platform overview"
+      : page === "psychologists"
+        ? "Psychologist applications"
+        : page === "audit-logs"
+          ? "Administrative audit log"
+          : page === "detail"
+            ? "Application review"
+            : "Verification queue";
+  const applications = data?.applications ?? data?.psychologists ?? [];
+
+  async function decide(action: string, notes: string) {
+    setActionStatus("Saving decision…");
+    setDecisionError("");
+    try {
+      const response = await fetch(
+        `${apiBase}/api/admin/verification/${encodeURIComponent(applicationId)}/${action}`,
+        {
+          method: "PATCH",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ notes }),
+        },
+      );
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok)
+        throw new Error(result.message ?? "Unable to save this decision.");
+      setActionStatus(
+        `Application status updated to ${result.application.status.replaceAll("_", " ")}.`,
+      );
+      refresh();
+    } catch (reason) {
+      setActionStatus("");
+      setDecisionError(
+        reason instanceof Error
+          ? reason.message
+          : "Unable to save this decision.",
+      );
+    }
+  }
+
+  return (
+    <AdminShell>
+      <section className="admin-content" aria-labelledby="admin-title">
+        <div className="admin-heading">
+          <div>
+            <p className="eyebrow">Protected administrator area</p>
+            <h2 id="admin-title">{title}</h2>
+          </div>
+          {page === "verification" && (
+            <span className="status-pill">Manual review required</span>
+          )}
+        </div>
+        {loading && (
+          <p role="status" className="admin-feedback">
+            Loading protected administrator data…
+          </p>
+        )}
+        {error && (
+          <div className="notice notice-coral" role="alert">
+            <ShieldCheck size={19} />
+            <span>{error}</span>
+          </div>
+        )}
+        {error && <AdminSignIn onSignedIn={refresh} />}
+        {!loading && !error && page === "dashboard" && (
+          <>
+            <div className="admin-stat-grid">
+              {(
+                [
+                  ["patients", "Total patients"],
+                  ["activePatients", "Active patients"],
+                  ["psychologists", "Total psychologists"],
+                  ["pendingApplications", "Pending applications"],
+                  ["verifiedPsychologists", "Verified psychologists"],
+                  ["suspendedPsychologists", "Suspended psychologists"],
+                  ["appointments", "Appointments"],
+                  ["reports", "Reports"],
+                ] as const
+              ).map(([key, label]) => (
+                <article className="content-card admin-stat" key={key}>
+                  <span className="eyebrow">{label}</span>
+                  <strong>{String(data?.stats?.[key] ?? 0)}</strong>
+                </article>
+              ))}
+            </div>
+            <article className="content-card admin-callout">
+              <ClipboardCheck />
+              <div>
+                <h3>
+                  {String(data?.stats?.pendingApplications ?? 0)} applications
+                  awaiting review
+                </h3>
+                <p>
+                  Opening an application and every recorded decision is captured
+                  in the audit trail.
+                </p>
+              </div>
+              <Link className="button" to="/admin/verification">
+                Open review queue <ArrowRight size={16} />
+              </Link>
+            </article>
+            <section
+              className="admin-list"
+              aria-label="Recent platform activity"
+            >
+              <h3>Recent platform activity</h3>
+              {(data?.recentActivity ?? []).length === 0 && (
+                <p>No administrative activity recorded yet.</p>
+              )}
+              {(data?.recentActivity ?? []).map((entry: AdminPayload) => (
+                <article
+                  className="content-card admin-audit-row"
+                  key={entry.id}
+                >
+                  <div>
+                    <strong>{entry.action.replaceAll("_", " ")}</strong>
+                    <p>{entry.entityType.replaceAll("_", " ")}</p>
+                  </div>
+                  <time>{new Date(entry.createdAt).toLocaleString()}</time>
+                </article>
+              ))}
+            </section>
+          </>
+        )}
+        {!loading &&
+          !error &&
+          (page === "verification" || page === "psychologists") && (
+            <div className="admin-list">
+              {applications.length === 0 ? (
+                <article className="content-card">
+                  <h3>No applications found</h3>
+                  <p>New submissions will appear here once received.</p>
+                </article>
+              ) : (
+                applications.map((application: AdminPayload) => (
+                  <article
+                    className="content-card admin-application"
+                    key={application.id}
+                  >
+                    <div>
+                      <p className="eyebrow">
+                        {application.status?.replaceAll("_", " ") ??
+                          "status unavailable"}
+                      </p>
+                      <h3>
+                        {application.professionalTitle ??
+                          "Professional application"}
+                      </h3>
+                      <p>
+                        {application.country ?? "Country not provided"} ·{" "}
+                        {application.yearsOfExperience ?? "—"} years’ experience
+                      </p>
+                      <p>
+                        {(application.specializations ?? []).join(" · ") ||
+                          "Specializations not provided"}
+                      </p>
+                    </div>
+                    <Link
+                      className="text-link"
+                      to={`/admin/verification/${encodeURIComponent(application.id)}`}
+                    >
+                      Review application <ArrowRight size={16} />
+                    </Link>
+                  </article>
+                ))
+              )}
+            </div>
+          )}
+        {!loading && !error && page === "detail" && data?.application && (
+          <>
+            <div className="admin-detail-grid">
+              <article className="content-card">
+                <p className="eyebrow">Application status</p>
+                <h3>{data.application.status.replaceAll("_", " ")}</h3>
+                <p>{data.application.professionalTitle}</p>
+                {data.psychologist && (
+                  <p>
+                    {data.psychologist.name} · {data.psychologist.email}
+                  </p>
+                )}
+                <p>{data.application.biography}</p>
+                <dl className="admin-facts">
+                  {[
+                    ["Country", data.application.country],
+                    ["License number", data.application.licenseNumber],
+                    [
+                      "Licensing organization",
+                      data.application.licensingOrganization,
+                    ],
+                    [
+                      "Experience",
+                      `${data.application.yearsOfExperience ?? "—"} years`,
+                    ],
+                    [
+                      "Languages",
+                      (data.application.languages ?? []).join(", "),
+                    ],
+                    [
+                      "Session types",
+                      (data.application.sessionTypes ?? []).join(", "),
+                    ],
+                  ].map(([label, value]) => (
+                    <div key={label}>
+                      <dt>{label}</dt>
+                      <dd>{value || "Not provided"}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <h4>Qualifications</h4>
+                <ul>
+                  {(data.application.qualifications ?? []).map(
+                    (item: AdminPayload, i: number) => (
+                      <li key={`${item.degree}-${i}`}>
+                        {item.qualification} · {item.degree} ·{" "}
+                        {item.institution}
+                      </li>
+                    ),
+                  )}
+                </ul>
+                <h4>Faith compatibility</h4>
+                <p>{data.application.faithCompatibility}</p>
+                <p>{data.application.faithIntegrationApproach}</p>
+              </article>
+              <aside className="admin-review-side">
+                <article className="content-card">
+                  <p className="eyebrow">Completeness check</p>
+                  <h3>
+                    {data.application.completeness.complete
+                      ? "Information present"
+                      : "Information missing"}
+                  </h3>
+                  {data.application.completeness.missingFields.length ? (
+                    <ul>
+                      {data.application.completeness.missingFields.map(
+                        (field: string) => (
+                          <li key={field}>{field}</li>
+                        ),
+                      )}
+                    </ul>
+                  ) : (
+                    <p>
+                      All expected application sections and at least one
+                      document are present. This does not establish credential
+                      authenticity.
+                    </p>
+                  )}
+                </article>
+                <article className="content-card">
+                  <p className="eyebrow">Submitted documents</p>
+                  <h3>Credential records</h3>
+                  {data.credentials.length ? (
+                    data.credentials.map((credential: AdminPayload) => (
+                      <div className="admin-document" key={credential.id}>
+                        <ShieldCheck size={19} />
+                        <div>
+                          <strong>{credential.credentialType}</strong>
+                          <small>
+                            {credential.issuingBody ??
+                              "Issuing body not provided"}{" "}
+                            · {credential.country ?? "Country not provided"} ·{" "}
+                            {credential.status}
+                          </small>
+                        </div>
+                      </div>
+                    ))
+                  ) : (
+                    <p>
+                      No separate credential records are attached to this
+                      application.
+                    </p>
+                  )}
+                  {data.documents.length ? (
+                    data.documents.map((doc: AdminPayload) => (
+                      <div className="admin-document" key={doc.id}>
+                        <FileLabel />
+                        <div>
+                          <strong>{doc.originalFilename}</strong>
+                          <small>
+                            {doc.mimeType} · {Math.ceil(doc.sizeBytes / 1024)}{" "}
+                            KB · {doc.status.replaceAll("_", " ")}
+                          </small>
+                        </div>
+                        <a
+                          className="text-link"
+                          href={`${apiBase}/api/admin/verification/documents/${encodeURIComponent(doc.id)}`}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          Review
+                        </a>
+                      </div>
+                    ))
+                  ) : (
+                    <p>
+                      No document metadata is available. Uploads stay private
+                      and must be independently reviewed.
+                    </p>
+                  )}
+                </article>
+              </aside>
+            </div>
+            <article className="content-card admin-decision">
+              <label htmlFor="review-notes">
+                Internal review notes / information requested
+              </label>
+              <textarea
+                id="review-notes"
+                rows={4}
+                maxLength={2000}
+                placeholder="Record concise, professional notes. Do not include unnecessary patient information."
+              />
+              <div className="admin-actions">
+                {[
+                  ["start-review", "Mark under review"],
+                  ["request-information", "Request information"],
+                  ["approve", "Approve"],
+                  ["reject", "Reject"],
+                  ["suspend", "Suspend"],
+                ].map(([action, label]) => (
+                  <button
+                    className={
+                      action === "approve"
+                        ? "button"
+                        : "button button-secondary"
+                    }
+                    key={action}
+                    onClick={() => {
+                      const notes =
+                        (
+                          document.getElementById(
+                            "review-notes",
+                          ) as HTMLTextAreaElement | null
+                        )?.value ?? "";
+                      void decide(action, notes);
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {actionStatus && (
+                <p className="form-status" role="status">
+                  {actionStatus}
+                </p>
+              )}
+              {decisionError && (
+                <p className="form-status" role="alert">
+                  {decisionError}
+                </p>
+              )}
+            </article>
+          </>
+        )}
+        {!loading && !error && page === "audit-logs" && (
+          <div className="admin-list">
+            {(data?.auditLogs ?? []).map((entry: AdminPayload) => (
+              <article className="content-card admin-audit-row" key={entry.id}>
+                <div>
+                  <strong>{entry.action.replaceAll("_", " ")}</strong>
+                  <p>
+                    {entry.entityType} · {entry.entityId}
+                  </p>
+                </div>
+                <time>{new Date(entry.createdAt).toLocaleString()}</time>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+    </AdminShell>
+  );
+}
+
+function FileLabel() {
+  return (
+    <span className="admin-file-icon" aria-hidden="true">
+      PDF
+    </span>
+  );
+}
+
+function AdminSignIn({ onSignedIn }: { onSignedIn: () => void }) {
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  return (
+    <form
+      className="form-card admin-sign-in"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        setBusy(true);
+        setMessage("");
+        const fields = new FormData(event.currentTarget);
+        try {
+          const response = await fetch(`${apiBase}/api/auth/login`, {
+            method: "POST",
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              email: fields.get("email"),
+              password: fields.get("password"),
+            }),
+          });
+          const result = await response.json().catch(() => ({}));
+          if (!response.ok)
+            throw new Error(result.message ?? "Unable to sign in.");
+          if (result.user?.role !== "admin")
+            throw new Error(
+              "This area is restricted to administrator accounts.",
+            );
+          onSignedIn();
+        } catch (reason) {
+          setMessage(
+            reason instanceof Error ? reason.message : "Unable to sign in.",
+          );
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <h3>Administrator sign in</h3>
+      <p>
+        Use the administrator account created through the secure bootstrap
+        process.
+      </p>
+      <label>
+        Email
+        <input autoComplete="username" required type="email" name="email" />
+      </label>
+      <label>
+        Password
+        <input
+          autoComplete="current-password"
+          required
+          type="password"
+          name="password"
+        />
+      </label>
+      <button className="button" disabled={busy} type="submit">
+        {busy ? "Signing in…" : "Sign in securely"}
+      </button>
+      {message && (
+        <p role="alert" className="form-status">
+          {message}
+        </p>
+      )}
+    </form>
+  );
+}
+
 export function App() {
   return (
-    <BrowserRouter>
-      <Routes>
-        <Route path="/" element={<LandingPage />} />
-        <Route path="/about" element={<StaticPage page="about" />} />
-        <Route
-          path="/how-it-works"
-          element={<StaticPage page="how-it-works" />}
-        />
-        <Route
-          path="/psychologists"
-          element={<StaticPage page="psychologists" />}
-        />
-        <Route path="/resources" element={<StaticPage page="resources" />} />
-        <Route path="/safety" element={<StaticPage page="safety" />} />
-        <Route path="/contact" element={<StaticPage page="contact" />} />
-        <Route path="/faq" element={<StaticPage page="faq" />} />
-        <Route path="/login" element={<StaticPage page="login" />} />
-        <Route path="/register" element={<StaticPage page="register" />} />
-        <Route
-          path="/join-as-psychologist"
-          element={<StaticPage page="join-as-psychologist" />}
-        />
-        <Route
-          path="/patient/dashboard"
-          element={<PatientPage page="dashboard" />}
-        />
-        <Route
-          path="/patient/profile"
-          element={<PatientPage page="profile" />}
-        />
-        <Route
-          path="/patient/onboarding"
-          element={<PatientPage page="onboarding" />}
-        />
-        <Route path="/patient/intake" element={<PatientPage page="intake" />} />
-        <Route
-          path="/patient/settings"
-          element={<PatientPage page="settings" />}
-        />
-        <Route path="*" element={<StaticPage page="about" />} />
-      </Routes>
-    </BrowserRouter>
+    <ThemeProvider>
+      <BrowserRouter>
+        <Suspense
+          fallback={
+            <main className="page-main" role="status">
+              <UiState kind="loading" title="Loading your page…" />
+            </main>
+          }
+        >
+          <Routes>
+            <Route path="/" element={<LandingPage />} />
+            <Route path="/about" element={<StaticPage page="about" />} />
+            <Route
+              path="/how-it-works"
+              element={<StaticPage page="how-it-works" />}
+            />
+            <Route
+              path="/psychologists"
+              element={<StaticPage page="psychologists" />}
+            />
+            <Route
+              path="/psychologists/:id"
+              element={<PsychologistProfilePage />}
+            />
+            <Route path="/resources" element={<ChristianResourcesPage />} />
+            <Route path="/resources/:id" element={<ChristianResourcesPage />} />
+            <Route
+              path="/safety"
+              element={
+                <PublicSafetyLayout>
+                  <SafetyPage />
+                </PublicSafetyLayout>
+              }
+            />
+            <Route
+              path="/crisis-support"
+              element={
+                <PublicSafetyLayout>
+                  <CrisisSupportPage />
+                </PublicSafetyLayout>
+              }
+            />
+            <Route path="/contact" element={<StaticPage page="contact" />} />
+            <Route path="/faq" element={<StaticPage page="faq" />} />
+            <Route path="/notifications" element={<NotificationsPage />} />
+            <Route path="/login" element={<StaticPage page="login" />} />
+            <Route path="/register" element={<StaticPage page="register" />} />
+            <Route
+              path="/join-as-psychologist"
+              element={<StaticPage page="join-as-psychologist" />}
+            />
+            <Route
+              path="/patient/dashboard"
+              element={
+                <PatientAccessGate>
+                  <PatientPage page="dashboard" />
+                </PatientAccessGate>
+              }
+            />
+            <Route
+              path="/patient/profile"
+              element={
+                <PatientAccessGate>
+                  <PatientPage page="profile" />
+                </PatientAccessGate>
+              }
+            />
+            <Route
+              path="/patient/connections"
+              element={
+                <PatientAccessGate stage="intake">
+                  <PatientConnectionsPage />
+                </PatientAccessGate>
+              }
+            />
+            <Route
+              path="/patient/onboarding"
+              element={
+                <PatientAccessGate stage="onboarding">
+                  <PatientPage page="onboarding" />
+                </PatientAccessGate>
+              }
+            />
+            <Route
+              path="/patient/intake"
+              element={
+                <PatientAccessGate stage="intake">
+                  <PatientIntakePage />
+                </PatientAccessGate>
+              }
+            />
+            <Route
+              path="/patient/settings"
+              element={
+                <PatientAccessGate>
+                  <PatientPage page="settings" />
+                </PatientAccessGate>
+              }
+            />
+            <Route
+              path="/patient/appointments"
+              element={
+                <PatientAccessGate>
+                  <PatientAppointmentsPage />
+                </PatientAccessGate>
+              }
+            />
+            <Route
+              path="/patient/messages"
+              element={
+                <PatientAccessGate>
+                  <MessagingPage role="patient" />
+                </PatientAccessGate>
+              }
+            />
+            <Route
+              path="/patient/payments"
+              element={
+                <PatientAccessGate>
+                  <PatientShell>
+                    <PaymentsPage key="patient" mode="patient" />
+                  </PatientShell>
+                </PatientAccessGate>
+              }
+            />
+            <Route
+              path="/patient/checkout/:appointmentId"
+              element={
+                <PatientAccessGate>
+                  <PatientShell>
+                    <PaymentsPage key="checkout" mode="checkout" />
+                  </PatientShell>
+                </PatientAccessGate>
+              }
+            />
+            <Route
+              path="/patient/payments/:paymentId/receipt"
+              element={
+                <PatientAccessGate>
+                  <PatientShell>
+                    <PaymentsPage key="receipt" mode="receipt" />
+                  </PatientShell>
+                </PatientAccessGate>
+              }
+            />
+            <Route
+              path="/psychologist/dashboard"
+              element={
+                <PsychologistAccessGate>
+                  <PsychologistDashboardPage />
+                </PsychologistAccessGate>
+              }
+            />
+            <Route
+              path="/psychologist/messages"
+              element={
+                <PsychologistAccessGate>
+                  <MessagingPage role="psychologist" />
+                </PsychologistAccessGate>
+              }
+            />
+            <Route
+              path="/psychologist/earnings"
+              element={
+                <PsychologistAccessGate>
+                  <div className="site-shell page-shell">
+                    <PublicHeader />
+                    <main className="page-main">
+                      <PsychologistNav />
+                      <PaymentsPage mode="earnings" />
+                    </main>
+                    <PublicFooter />
+                  </div>
+                </PsychologistAccessGate>
+              }
+            />
+            <Route
+              path="/psychologist/requests"
+              element={
+                <PsychologistAccessGate>
+                  <PsychologistMessageRequestsPage />
+                </PsychologistAccessGate>
+              }
+            />
+            <Route
+              path="/psychologist/profile"
+              element={
+                <PsychologistAccessGate>
+                  <PsychologistProfileEditorPage />
+                </PsychologistAccessGate>
+              }
+            />
+            <Route
+              path="/psychologist/appointments"
+              element={
+                <PsychologistAccessGate>
+                  <PsychologistSchedulingPage />
+                </PsychologistAccessGate>
+              }
+            />
+            <Route
+              path="/psychologist/application"
+              element={
+                <PsychologistAccessGate>
+                  <PsychologistApplicationPage />
+                </PsychologistAccessGate>
+              }
+            />
+            <Route
+              path="/psychologist/availability"
+              element={
+                <PsychologistAccessGate>
+                  <PsychologistSchedulingPage availabilityOnly />
+                </PsychologistAccessGate>
+              }
+            />
+            <Route
+              path="/admin/dashboard"
+              element={<AdminPage page="dashboard" />}
+            />
+            <Route
+              path="/admin/patients"
+              element={
+                <AdminShell>
+                  <AdminOperationsPage key="patients" page="patients" />
+                </AdminShell>
+              }
+            />
+            <Route
+              path="/admin/appointments"
+              element={
+                <AdminShell>
+                  <AdminOperationsPage key="appointments" page="appointments" />
+                </AdminShell>
+              }
+            />
+            <Route
+              path="/admin/payments"
+              element={
+                <AdminShell>
+                  <PaymentsPage mode="admin" />
+                </AdminShell>
+              }
+            />
+            <Route
+              path="/admin/settings"
+              element={
+                <AdminShell>
+                  <AdminOperationsPage key="settings" page="settings" />
+                </AdminShell>
+              }
+            />
+            <Route
+              path="/admin/reports"
+              element={
+                <AdminShell>
+                  <AdminModerationPage />
+                </AdminShell>
+              }
+            />
+            <Route
+              path="/admin/psychologists"
+              element={<AdminPage page="psychologists" />}
+            />
+            <Route
+              path="/admin/verification"
+              element={<AdminPage page="verification" />}
+            />
+            <Route
+              path="/admin/verification/:applicationId"
+              element={<AdminPage page="detail" />}
+            />
+            <Route
+              path="/admin/audit-logs"
+              element={<AdminPage page="audit-logs" />}
+            />
+            <Route
+              path="/admin/resources"
+              element={
+                <AdminShell>
+                  <AdminChristianResourcesPage />
+                </AdminShell>
+              }
+            />
+            <Route
+              path="/admin/moderation"
+              element={
+                <AdminShell>
+                  <AdminModerationPage />
+                </AdminShell>
+              }
+            />
+            <Route
+              path="/admin/crisis-resources"
+              element={
+                <AdminShell>
+                  <CrisisResourceAdminPage />
+                </AdminShell>
+              }
+            />
+            <Route path="*" element={<NotFoundPage />} />
+          </Routes>
+        </Suspense>
+      </BrowserRouter>
+    </ThemeProvider>
   );
 }

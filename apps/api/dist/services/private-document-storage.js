@@ -21,4 +21,13 @@ export class LocalPrivateDocumentStorage {
         }
         return readFile(join(this.rootDirectory, storageKey));
     }
+    async delete(storageKey) {
+        if (storageKey.includes("..") ||
+            storageKey.includes("/") ||
+            storageKey.includes("\\")) {
+            throw new Error("Invalid private document key.");
+        }
+        const { rm } = await import("node:fs/promises");
+        await rm(join(this.rootDirectory, storageKey), { force: true });
+    }
 }

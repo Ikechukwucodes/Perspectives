@@ -83,6 +83,7 @@ export function createAuthRouter(
         passwordHash: await hashPassword(input.password),
         profile: { ...input, password: undefined, confirmPassword: undefined },
       });
+      await store.persistUser(user);
       issueSession(store, user.id, user.role, now(), response);
       return response.status(201).json({ user: toSafeUser(user) });
     } catch (error) {
@@ -102,6 +103,7 @@ export function createAuthRouter(
         passwordHash: await hashPassword(input.password),
         profile: { ...input, password: undefined, confirmPassword: undefined },
       });
+      await store.persistUser(user);
       issueSession(store, user.id, user.role, now(), response);
       return response.status(201).json({ user: toSafeUser(user) });
     } catch (error) {
@@ -140,6 +142,7 @@ export function createAuthRouter(
         passwordHash: await hashPassword(input.password),
         profile: {},
       });
+      await store.persistUser(user);
       issueSession(store, user.id, user.role, now(), response);
       return response.status(201).json({ user: toSafeUser(user) });
     } catch (error) {

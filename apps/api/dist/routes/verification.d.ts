@@ -20,6 +20,10 @@ export type VerificationDocumentRecord = {
     reviewedAt?: Date;
     reviewNotes?: string;
     storageKey?: string;
+    credentialType?: string;
+    issuingBody?: string;
+    registrationNumber?: string;
+    country?: string;
 };
 export interface VerificationDocumentRepository {
     create(input: Omit<VerificationDocumentRecord, "id" | "status">): Promise<VerificationDocumentRecord>;
@@ -89,5 +93,13 @@ export declare class MongoVerificationDocumentRepository implements Verification
     }): Promise<any>;
 }
 export declare function createPsychologistVerificationRouter(store: AuthStore, repository?: VerificationDocumentRepository, storage?: PrivateDocumentStorage, now?: () => number): import("express-serve-static-core").Router;
-export declare function createAdminVerificationRouter(store: AuthStore, repository?: VerificationDocumentRepository, storage?: PrivateDocumentStorage, now?: () => number): import("express-serve-static-core").Router;
+export declare function createAdminVerificationRouter(store: AuthStore, repository?: VerificationDocumentRepository, storage?: PrivateDocumentStorage, now?: () => number, auditRepository?: {
+    create(entry: {
+        actorId: string;
+        action: string;
+        entityType: string;
+        entityId: string;
+        metadata?: Record<string, unknown>;
+    }): Promise<unknown>;
+}): import("express-serve-static-core").Router;
 export {};

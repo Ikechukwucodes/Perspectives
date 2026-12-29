@@ -1,15 +1,25 @@
+import { type AdminApplicationRepository, type AdminAuditLogRepository } from "./routes/admin-verification.js";
 import { type AuthStore } from "./auth/store.js";
-import { type IntakeRepository } from "./routes/patient.js";
+import { type IntakeRepository, type PatientProfileRepository } from "./routes/patient.js";
 import { type PsychologistApplicationRepository } from "./routes/psychologist-onboarding.js";
 import { type VerifiedPsychologistRepository } from "./routes/public-psychologists.js";
+import type { PsychologistProfileRepository } from "./routes/psychologist.js";
 import { type VerificationDocumentRepository } from "./routes/verification.js";
 import type { PrivateDocumentStorage } from "./services/private-document-storage.js";
+import { type AppointmentRepository } from "./routes/appointments.js";
+import { type MessagingRepository } from "./routes/messaging.js";
 export declare function createApp(options?: {
     authStore?: AuthStore;
     patientRepository?: IntakeRepository;
+    patientProfileRepository?: PatientProfileRepository;
     psychologistApplicationRepository?: PsychologistApplicationRepository;
     verifiedPsychologistRepository?: VerifiedPsychologistRepository;
+    psychologistProfileRepository?: PsychologistProfileRepository;
     verificationDocumentRepository?: VerificationDocumentRepository;
+    adminApplicationRepository?: AdminApplicationRepository;
+    auditLogRepository?: AdminAuditLogRepository;
     privateDocumentStorage?: PrivateDocumentStorage;
+    appointmentRepository?: AppointmentRepository;
+    messagingRepository?: MessagingRepository;
     now?: () => number;
 }): import("express-serve-static-core").Express;
